@@ -1,0 +1,33 @@
+# Dependencias
+node_modules/
+
+# Build de Vite
+dist/
+dist-ssr/
+*.local
+
+# Variables de entorno (solo se versiona .env.example)
+.env
+.env.*
+!.env.example
+
+# Caché y cobertura
+.vite/
+coverage/
+
+# Amplify (archivos generados localmente)
+amplify/#current-cloud-backend/
+amplify/.config/local-*
+amplify/backend/amplify-meta.json
+aws-exports.js
+
+# Logs
+*.log
+npm-debug.log*
+
+# SO e IDE
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
