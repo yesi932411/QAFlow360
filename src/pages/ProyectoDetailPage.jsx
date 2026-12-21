@@ -41,11 +41,13 @@ function EditarProyecto({ proyecto, onClose, onGuardado }) {
 }
 
 // M02 · Detalle del proyecto: historias (con auditor), versiones y miembros.
+// El admin de plataforma solo gestiona: ve los datos del proyecto y sus miembros.
 export default function ProyectoDetailPage() {
   const navigate = useNavigate();
   const { esAdmin } = useAuth();
-  const { activo: proyecto, versiones, recargar, recargarVersiones, puedeAdministrar } = useProyecto();
-  const [tab, setTab] = useState('historias');
+  const { activo: proyecto, versiones, recargar, recargarVersiones, puedeAdministrar, puedeGestionar } = useProyecto();
+  const tabs = esAdmin ? TABS.filter((t) => t.id === 'miembros') : TABS;
+  const [tab, setTab] = useState(tabs[0].id);
   const [editar, setEditar] = useState(false);
   const [error, setError] = useState('');
 
@@ -56,18 +58,24 @@ export default function ProyectoDetailPage() {
 
   return (
     <>
-      <div className="mb-2"><Link to="/proyectos" className="small text-decoration-none"><i className="bi bi-arrow-left me-1" />Proyectos</Link></div>
+      <div className="mb-2"><Link to="/proyectos" className="small text-decoration-none"><i aria-hidden="true" className="bi bi-arrow-left me-1" />Proyectos</Link></div>
       <PageHeader title={proyecto.nombre} subtitle={proyecto.descripcion || 'Sin descripción'}
         actions={<>
           <Tag item={ROLES_PROYECTO[proyecto.miRol]} />
-          {puedeAdministrar && <button type="button" className="btn btn-soft btn-sm" onClick={() => setEditar(true)}><i className="bi bi-pencil me-1" />Editar</button>}
-          {esAdmin && <button type="button" className="btn btn-ghost btn-sm text-danger" onClick={eliminar}><i className="bi bi-trash me-1" />Eliminar</button>}
+          {puedeGestionar && <button type="button" className="btn btn-soft btn-sm" onClick={() => setEditar(true)}><i aria-hidden="true" className="bi bi-pencil me-1" />Editar</button>}
+          {esAdmin && <button type="button" className="btn btn-ghost btn-sm text-danger" onClick={eliminar}><i aria-hidden="true" className="bi bi-trash me-1" />Eliminar</button>}
         </>} />
       <Alert tipo="danger" onClose={() => setError('')}>{error}</Alert>
+      {esAdmin && (
+        <Alert tipo="info">
+          Como administrador de plataforma gestionas los datos y los miembros del proyecto. El trabajo de calidad
+          (historias, versiones, casos, defectos) lo hacen sus miembros.
+        </Alert>
+      )}
       <div className="qf-tabs mb-4" role="tablist">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`qf-tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
-            <i className={`bi ${t.icon}`} />{t.label}
+            <i aria-hidden="true" className={`bi ${t.icon}`} />{t.label}
             {t.id === 'versiones' && <span className="badge rounded-pill text-bg-light border">{versiones.length}</span>}
           </button>
         ))}
@@ -75,7 +83,7 @@ export default function ProyectoDetailPage() {
       <div className="qf-fade" key={tab}>
         {tab === 'historias' && <HistoriasTab versiones={versiones} puedeAdministrar={puedeAdministrar} />}
         {tab === 'versiones' && <VersionesTab versiones={versiones} puedeAdministrar={puedeAdministrar} onCambio={recargarVersiones} />}
-        {tab === 'miembros' && <MiembrosTab puedeAdministrar={puedeAdministrar} />}
+        {tab === 'miembros' && <MiembrosTab puedeAdministrar={puedeGestionar} />}
       </div>
       {editar && <EditarProyecto proyecto={proyecto} onClose={() => setEditar(false)} onGuardado={async () => { setEditar(false); await recargar(); }} />}
     </>

@@ -30,7 +30,8 @@ function HistoriaForm({ versiones, historia, onClose, onGuardada }) {
       titulo: form.titulo.trim(),
       historia: form.historia.trim(),
       criterios: form.criterios.map((c) => c.trim()).filter(Boolean),
-      ...(form.prioridad ? { prioridad: form.prioridad } : {}),
+      // Al editar, vaciar la prioridad la quita (null); al crear, simplemente no se envía.
+      ...(form.prioridad ? { prioridad: form.prioridad } : historia ? { prioridad: null } : {}),
       versionId: form.versionId || null,
     };
     const res = await enviar(() => (historia ? api.update(slug, historia.id, data) : api.create(slug, { ...data, ...(data.versionId ? {} : { versionId: undefined }) })));
@@ -55,12 +56,12 @@ function HistoriaForm({ versiones, historia, onClose, onGuardada }) {
               <div className="d-flex gap-2" key={i}>
                 <span className="qf-chip align-self-center">{i + 1}</span>
                 <input className="form-control" value={c} onChange={(e) => setCriterio(i, e.target.value)} placeholder="Dado… cuando… entonces…" aria-label={`Criterio ${i + 1}`} />
-                <button type="button" className="btn btn-ghost btn-icon" onClick={() => setForm({ ...form, criterios: form.criterios.filter((_, j) => j !== i) })} aria-label={`Quitar criterio ${i + 1}`} disabled={form.criterios.length === 1}><i className="bi bi-trash" /></button>
+                <button type="button" className="btn btn-ghost btn-icon" onClick={() => setForm({ ...form, criterios: form.criterios.filter((_, j) => j !== i) })} aria-label={`Quitar criterio ${i + 1}`} disabled={form.criterios.length === 1}><i aria-hidden="true" className="bi bi-trash" /></button>
               </div>
             ))}
           </div>
           {errores.criterios && <div className="invalid-feedback d-block">{errores.criterios}</div>}
-          <button type="button" className="btn btn-soft btn-sm mt-2" onClick={() => setForm({ ...form, criterios: [...form.criterios, ''] })}><i className="bi bi-plus-lg me-1" />Agregar criterio</button>
+          <button type="button" className="btn btn-soft btn-sm mt-2" onClick={() => setForm({ ...form, criterios: [...form.criterios, ''] })}><i aria-hidden="true" className="bi bi-plus-lg me-1" />Agregar criterio</button>
         </div>
         <Field id="hu-prio" label="Prioridad" className="col-12 col-md-6" error={errores.prioridad}>
           <select id="hu-prio" className="form-select" value={form.prioridad} onChange={set('prioridad')}>
@@ -91,7 +92,7 @@ function AuditorPanel({ historia, onClose, onCambio, onEditar }) {
   };
   return (
     <Modal title={`${historia.codigo} · ${historia.titulo}`} icon="bi-shield-check" accent="#a55eea" size="modal-lg" onClose={onClose}
-      footer={<button type="button" className="btn btn-soft" onClick={onEditar}><i className="bi bi-pencil me-1" />Editar historia</button>}>
+      footer={<button type="button" className="btn btn-soft" onClick={onEditar}><i aria-hidden="true" className="bi bi-pencil me-1" />Editar historia</button>}>
       <Alert tipo="danger">{error}</Alert>
       <p className="mb-2">{historia.historia || <span className="text-body-secondary fst-italic">Sin descripción</span>}</p>
       <ol className="small text-body-secondary mb-4">{historia.criterios.map((c, i) => <li key={i}>{c}</li>)}</ol>
@@ -101,11 +102,11 @@ function AuditorPanel({ historia, onClose, onCambio, onEditar }) {
         <Tag item={AUDITORIA[a.estado]} />
       </div>
       <p className="small text-body-secondary">Reglas deterministas: no reemplazan el criterio del QA.</p>
-      {!a.hallazgos.length && <div className="qf-finding"><i className="bi bi-check-circle-fill text-success" />La historia cumple todas las reglas.</div>}
+      {!a.hallazgos.length && <div className="qf-finding"><i aria-hidden="true" className="bi bi-check-circle-fill text-success" />La historia cumple todas las reglas.</div>}
       <div className="d-grid gap-2">
         {a.hallazgos.map((h, i) => (
           <div key={i} className={`qf-finding ${h.nivel}`}>
-            <i className={`bi ${h.nivel === 'error' ? 'bi-x-octagon-fill text-danger' : 'bi-exclamation-triangle-fill text-warning'}`} />
+            <i aria-hidden="true" className={`bi ${h.nivel === 'error' ? 'bi-x-octagon-fill text-danger' : 'bi-exclamation-triangle-fill text-warning'}`} />
             <div><span className="fw-semibold qf-mono me-2">{h.regla}</span>{h.mensaje}</div>
           </div>
         ))}
@@ -113,13 +114,13 @@ function AuditorPanel({ historia, onClose, onCambio, onEditar }) {
 
       <hr />
       {a.revisada ? (
-        <div className="qf-finding"><i className="bi bi-person-check-fill text-success" />
+        <div className="qf-finding"><i aria-hidden="true" className="bi bi-person-check-fill text-success" />
           <div>Revisada por <b>{a.revisadoPorNombre}</b> el {fecha(a.revisadoEn, true)}{a.comentario && <> · “{a.comentario}”</>}</div>
         </div>
       ) : (
         <div className="d-flex flex-wrap gap-2">
           <input className="form-control flex-grow-1" style={{ minWidth: 200, flexBasis: 0 }} placeholder="Comentario de la revisión (opcional)" value={comentario} onChange={(e) => setComentario(e.target.value)} aria-label="Comentario" />
-          <button type="button" className="btn btn-primary" onClick={revisar} disabled={enviando}><i className="bi bi-check2-all me-1" />Marcar como revisada</button>
+          <button type="button" className="btn btn-primary" onClick={revisar} disabled={enviando}><i aria-hidden="true" className="bi bi-check2-all me-1" />Marcar como revisada</button>
         </div>
       )}
     </Modal>
@@ -150,7 +151,7 @@ export default function HistoriasTab({ versiones, puedeAdministrar }) {
           <option value="">Todas las versiones</option>
           {versiones.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
         </select>
-        <button type="button" className="btn btn-primary" onClick={() => setForm('nueva')}><i className="bi bi-plus-lg me-1" />Nueva historia</button>
+        <button type="button" className="btn btn-primary" onClick={() => setForm('nueva')}><i aria-hidden="true" className="bi bi-plus-lg me-1" />Nueva historia</button>
       </div>
       <Alert onClose={() => setAviso('')}>{aviso}</Alert>
       <Alert tipo="danger" onClose={() => setErrorAccion('')}>{error || errorAccion}</Alert>
@@ -174,11 +175,11 @@ export default function HistoriasTab({ versiones, puedeAdministrar }) {
                       <button type="button" className="btn btn-link p-0 text-decoration-none" onClick={() => setPanel(h)}>
                         <Tag item={AUDITORIA[h.auditoria.estado]} />
                       </button>
-                      {h.auditoria.revisada && <i className="bi bi-person-check-fill text-success ms-2" title="Revisada por QA" aria-label="Revisada" />}
+                      {h.auditoria.revisada && <i role="img" className="bi bi-person-check-fill text-success ms-2" title="Revisada por QA" aria-label="Revisada por QA" />}
                     </td>
                     <td className="text-end text-nowrap">
-                      <button type="button" className="btn btn-ghost btn-icon" onClick={() => setForm(h)} aria-label={`Editar ${h.codigo}`} title="Editar"><i className="bi bi-pencil" /></button>
-                      {puedeAdministrar && <button type="button" className="btn btn-ghost btn-icon text-danger" onClick={() => eliminar(h)} aria-label={`Eliminar ${h.codigo}`} title="Eliminar"><i className="bi bi-trash" /></button>}
+                      <button type="button" className="btn btn-ghost btn-icon" onClick={() => setForm(h)} aria-label={`Editar ${h.codigo}`} title="Editar"><i aria-hidden="true" className="bi bi-pencil" /></button>
+                      {puedeAdministrar && <button type="button" className="btn btn-ghost btn-icon text-danger" onClick={() => eliminar(h)} aria-label={`Eliminar ${h.codigo}`} title="Eliminar"><i aria-hidden="true" className="bi bi-trash" /></button>}
                     </td>
                   </tr>
                 ))}

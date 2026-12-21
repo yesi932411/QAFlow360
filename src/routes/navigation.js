@@ -1,9 +1,11 @@
 // Menú principal: cada módulo con su ícono y color de acento.
-// tenant: true → la ruta es relativa al proyecto activo (/t/{slug}{to}).
+//   tenant: true    ruta relativa al proyecto activo (/t/{slug}{to}); solo miembros de proyectos
+//   soloAdmin: true solo el administrador de plataforma (que no entra a los módulos de calidad)
 export const NAV_SECTIONS = [
   {
     label: 'General',
     items: [
+      { to: '/', soloAdmin: true, label: 'Dashboard', icon: 'bi-grid-1x2-fill', accent: '#6c5ce7', end: true },
       { to: '', tenant: true, label: 'Dashboard', icon: 'bi-grid-1x2-fill', accent: '#6c5ce7', end: true },
       { to: '/proyectos', label: 'Proyectos', icon: 'bi-kanban-fill', accent: '#4facfe', module: 'M02' },
     ],
@@ -20,20 +22,26 @@ export const NAV_SECTIONS = [
   },
   {
     label: 'Administración',
-    admin: true,
     items: [
-      { to: '/usuarios', label: 'Usuarios', icon: 'bi-people-fill', accent: '#fd79a8', module: 'M01' },
+      { to: '/usuarios', soloAdmin: true, label: 'Usuarios', icon: 'bi-people-fill', accent: '#fd79a8', module: 'M01' },
     ],
   },
 ];
 
+// Secciones e ítems visibles para el usuario.
+export const navPara = (esAdmin) => NAV_SECTIONS
+  .map((s) => ({ ...s, items: s.items.filter((i) => (esAdmin ? !i.tenant : !i.soloAdmin)) }))
+  .filter((s) => s.items.length);
+
 // Ítem del menú de la ruta actual. Las rutas de tenant se comparan sin el prefijo /t/{slug}.
-export function findNavItem(pathname) {
+export function findNavItem(pathname, esAdmin = false) {
+  const items = navPara(esAdmin).flatMap((s) => s.items);
   const m = pathname.match(/^\/t\/[^/]+(\/.*)?$/);
-  const items = NAV_SECTIONS.flatMap((s) => s.items);
   if (m) {
     const resto = (m[1] || '').replace(/\/$/, '');
+    // El admin de plataforma solo abre la gestión del proyecto: cuenta como "Proyectos".
+    if (esAdmin) return items.find((i) => i.to === '/proyectos');
     return items.filter((i) => i.tenant).find((i) => (i.end ? resto === i.to : i.to && resto.startsWith(i.to)));
   }
-  return items.filter((i) => !i.tenant).find((i) => pathname.startsWith(i.to));
+  return items.filter((i) => !i.tenant).find((i) => (i.end ? pathname === i.to : pathname.startsWith(i.to)));
 }

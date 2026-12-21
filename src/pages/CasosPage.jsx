@@ -56,12 +56,12 @@ function CasoForm({ historias, caso, onClose, onGuardado }) {
                 <span className="qf-chip align-self-center">{i + 1}</span>
                 <input className="form-control" style={{ flex: 2 }} value={p.accion} onChange={(e) => setPaso(i, 'accion', e.target.value)} placeholder="Acción" aria-label={`Acción del paso ${i + 1}`} />
                 <input className="form-control" style={{ flex: 1 }} value={p.datos || ''} onChange={(e) => setPaso(i, 'datos', e.target.value)} placeholder="Datos (opcional)" aria-label={`Datos del paso ${i + 1}`} />
-                <button type="button" className="btn btn-ghost btn-icon" disabled={form.pasos.length === 1} onClick={() => setForm({ ...form, pasos: form.pasos.filter((_, j) => j !== i) })} aria-label={`Quitar paso ${i + 1}`}><i className="bi bi-trash" /></button>
+                <button type="button" className="btn btn-ghost btn-icon" disabled={form.pasos.length === 1} onClick={() => setForm({ ...form, pasos: form.pasos.filter((_, j) => j !== i) })} aria-label={`Quitar paso ${i + 1}`}><i aria-hidden="true" className="bi bi-trash" /></button>
               </div>
             ))}
           </div>
           {errores.pasos && <div className="invalid-feedback d-block">{errores.pasos}</div>}
-          <button type="button" className="btn btn-soft btn-sm mt-2" onClick={() => setForm({ ...form, pasos: [...form.pasos, { accion: '', datos: '' }] })}><i className="bi bi-plus-lg me-1" />Agregar paso</button>
+          <button type="button" className="btn btn-soft btn-sm mt-2" onClick={() => setForm({ ...form, pasos: [...form.pasos, { accion: '', datos: '' }] })}><i aria-hidden="true" className="bi bi-plus-lg me-1" />Agregar paso</button>
         </div>
         <Field id="c-res" label="Resultado esperado" error={errores.resultadoEsperado} className="col-12">
           <textarea id="c-res" rows="2" className={`form-control ${errores.resultadoEsperado ? 'is-invalid' : ''}`} value={form.resultadoEsperado} onChange={set('resultadoEsperado')} />
@@ -104,7 +104,7 @@ function EjecutarForm({ caso, versiones, onClose, onRegistrada }) {
                   <button type="button" onClick={() => setForm({ ...form, resultado: r.value })}
                     className={`btn w-100 d-flex flex-column align-items-center py-2 ${form.resultado === r.value ? 'btn-primary' : 'btn-soft'}`}
                     aria-pressed={form.resultado === r.value}>
-                    <i className={`bi ${r.icon} fs-4`} style={form.resultado === r.value ? undefined : { color: r.accent }} />
+                    <i aria-hidden="true" className={`bi ${r.icon} fs-4`} style={form.resultado === r.value ? undefined : { color: r.accent }} />
                     <span className="small">{r.label}</span>
                   </button>
                 </div>
@@ -136,7 +136,7 @@ function Evidencias({ ejecucion, onCambio }) {
     <div className="mt-2">
       {ejecucion.evidencias.map((ev) => (
         <div key={ev.id} className="qf-finding mb-1">
-          <i className={`bi ${ev.tipo === 'enlace' ? 'bi-link-45deg' : 'bi-chat-left-text'}`} />
+          <i aria-hidden="true" className={`bi ${ev.tipo === 'enlace' ? 'bi-link-45deg' : 'bi-chat-left-text'}`} />
           <div className="text-break">{ev.tipo === 'enlace' ? <a href={ev.contenido} target="_blank" rel="noopener noreferrer">{ev.contenido}</a> : ev.contenido}</div>
         </div>
       ))}
@@ -173,7 +173,7 @@ function CasoDetalle({ casoId, versiones, onClose, onEditar, onCambio }) {
 
   return (
     <Modal title={caso ? `${caso.codigo} · ${caso.titulo}` : 'Caso de prueba'} icon="bi-check2-square" accent="#00c2a8" size="modal-xl" onClose={onClose}
-      footer={caso && <><button type="button" className="btn btn-soft" onClick={() => onEditar(caso)}><i className="bi bi-pencil me-1" />Editar</button><button type="button" className="btn btn-primary" onClick={() => setEjecutar(true)}><i className="bi bi-play-fill me-1" />Ejecutar</button></>}>
+      footer={caso && <><button type="button" className="btn btn-soft" onClick={() => onEditar(caso)}><i aria-hidden="true" className="bi bi-pencil me-1" />Editar</button><button type="button" className="btn btn-primary" onClick={() => setEjecutar(true)}><i aria-hidden="true" className="bi bi-play-fill me-1" />Ejecutar</button></>}>
       {cargando || !caso ? <Spinner /> : (
         <div className="row g-4">
           <div className="col-12 col-lg-5">
@@ -198,16 +198,16 @@ function CasoDetalle({ casoId, versiones, onClose, onEditar, onCambio }) {
                     <span className="qf-mono fw-semibold">{e.codigo}</span>
                     <Tag item={RESULTADOS[e.resultado]} />
                     <span className="small text-body-secondary">{vNombre[e.versionId]} · {fecha(e.fecha, true)} · {e.ejecutadoPor?.nombre}</span>
-                    <i className={`bi ms-auto ${abierta === e.id ? 'bi-chevron-up' : 'bi-chevron-down'}`} />
+                    <i aria-hidden="true" className={`bi ms-auto ${abierta === e.id ? 'bi-chevron-up' : 'bi-chevron-down'}`} />
                   </div>
                   {abierta === e.id && detalle?.id === e.id && (
                     <div className="mt-2 small">
                       {detalle.observaciones && <p className="mb-1">{detalle.observaciones}</p>}
                       {detalle.defectos.map((d) => (
-                        <Link key={d.id} to={ruta(`/defectos?id=${d.id}`)} className="qf-chip me-1 mb-1"><i className="bi bi-bug" />{d.codigo} · <Tag item={ESTADOS_DEFECTO[d.estado]} /></Link>
+                        <Link key={d.id} to={ruta(`/defectos?id=${d.id}`)} className="qf-chip me-1 mb-1"><i aria-hidden="true" className="bi bi-bug" />{d.codigo} · <Tag item={ESTADOS_DEFECTO[d.estado]} /></Link>
                       ))}
                       <Evidencias ejecucion={detalle} onCambio={recargarDetalle} />
-                      {e.resultado !== 'aprobado' && <button type="button" className="btn btn-soft btn-sm mt-2" onClick={() => setDefectoDe(e)}><i className="bi bi-bug me-1" />Registrar defecto</button>}
+                      {e.resultado !== 'aprobado' && <button type="button" className="btn btn-soft btn-sm mt-2" onClick={() => setDefectoDe(e)}><i aria-hidden="true" className="bi bi-bug me-1" />Registrar defecto</button>}
                     </div>
                   )}
                 </div>
@@ -253,7 +253,7 @@ export default function CasosPage() {
   return (
     <>
       <PageHeader title="Casos y ejecuciones" subtitle={`Proyecto ${activo.nombre}`}
-        actions={<button type="button" className="btn btn-primary" disabled={!historias?.length} onClick={() => setForm('nuevo')} title={historias?.length ? undefined : 'Primero crea una historia de usuario'}><i className="bi bi-plus-lg me-1" />Nuevo caso</button>} />
+        actions={<button type="button" className="btn btn-primary" disabled={!historias?.length} onClick={() => setForm('nuevo')} title={historias?.length ? undefined : 'Primero crea una historia de usuario'}><i aria-hidden="true" className="bi bi-plus-lg me-1" />Nuevo caso</button>} />
       <div className="row g-3 mb-4">
         <div className="col-6 col-xl-3"><Stat label="Casos" value={visibles.length} icon="bi-check2-square" accent="#00c2a8" /></div>
         <div className="col-6 col-xl-3"><Stat label="Aprobados" value={cuenta('aprobado')} icon="bi-check-circle-fill" accent="#0aac23" hint="Última ejecución" /></div>
@@ -291,8 +291,8 @@ export default function CasosPage() {
                     <td><Tag item={PRIORIDADES[c.prioridad]} /></td>
                     <td>{c.ultimaEjecucion ? <><Tag item={RESULTADOS[c.ultimaEjecucion.resultado]} /><div className="small text-body-secondary">{fecha(c.ultimaEjecucion.fecha)}</div></> : <span className="small text-body-secondary">Sin ejecutar</span>}</td>
                     <td className="text-end text-nowrap">
-                      <button type="button" className="btn btn-soft btn-sm me-1" onClick={() => setDetalle(c.id)}><i className="bi bi-play-fill" /> Abrir</button>
-                      {puedeAdministrar && <button type="button" className="btn btn-ghost btn-icon text-danger" onClick={() => eliminar(c)} aria-label={`Eliminar ${c.codigo}`}><i className="bi bi-trash" /></button>}
+                      <button type="button" className="btn btn-soft btn-sm me-1" onClick={() => setDetalle(c.id)}><i aria-hidden="true" className="bi bi-play-fill" /> Abrir</button>
+                      {puedeAdministrar && <button type="button" className="btn btn-ghost btn-icon text-danger" onClick={() => eliminar(c)} aria-label={`Eliminar ${c.codigo}`}><i aria-hidden="true" className="bi bi-trash" /></button>}
                     </td>
                   </tr>
                 ))}

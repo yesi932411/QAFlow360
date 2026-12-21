@@ -1,0 +1,15 @@
+{
+  "name": "qaflow360-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pruebas E2E de QAFlow 360 con Playwright (corren en Docker: ver e2e/compose.yaml)",
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "exceljs": "4.4.0"
+  }
+}

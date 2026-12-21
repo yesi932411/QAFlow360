@@ -4,6 +4,7 @@
 #   1. lint    ESLint + npm audit (dependencias de producción, altas o críticas)
 #   2. build   build de producción de Vite (el que publicará Amplify)
 #   3. docker  construye la imagen de desarrollo para validar el Dockerfile
+#   4. e2e     levanta front + API (repo Backend, rama develop) + DynamoDB en memoria y corre Playwright
 #
 # No usa secretos. Las variables VITE_* quedan embebidas en el build y son públicas: nunca se
 # pone un secreto en ellas. El despliegue (CD) a Amplify se agrega cuando exista el recurso.
@@ -93,3 +94,42 @@ jobs:
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  e2e:
+    name: Pruebas E2E (Playwright)
+    runs-on: ubuntu-latest
+    needs: lint
+    timeout-minutes: 25
+    steps:
+      # El compose de e2e construye la API desde ../Backend: se clona cada repo en su carpeta.
+      - uses: actions/checkout@v6
+        with:
+          path: Frontend
+
+      - name: Clonar el Backend (repo público, rama develop)
+        uses: actions/checkout@v6
+        with:
+          repository: yesi932411/QAFlow360-Backend
+          ref: develop
+          path: Backend
+
+      - name: Correr la suite
+        working-directory: Frontend
+        env:
+          CI: "true"
+        run: docker compose -f e2e/compose.yaml run --rm --build e2e
+
+      - name: Guardar reporte y evidencias
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            Frontend/e2e/playwright-report/
+            Frontend/e2e/test-results/
+          retention-days: 14
+
+      - name: Apagar el entorno
+        if: ${{ always() }}
+        working-directory: Frontend
+        run: docker compose -f e2e/compose.yaml down -v

@@ -25,7 +25,7 @@ function DefectoDetalle({ id, puedeAdministrar, onClose, onCambio }) {
 
   return (
     <Modal title={d ? `${d.codigo} · ${d.titulo}` : 'Defecto'} icon="bi-bug-fill" accent="#ff5c7a" size="modal-lg" onClose={onClose}
-      footer={d && puedeAdministrar && <button type="button" className="btn btn-ghost text-danger me-auto" onClick={eliminar}><i className="bi bi-trash me-1" />Eliminar</button>}>
+      footer={d && puedeAdministrar && <button type="button" className="btn btn-ghost text-danger me-auto" onClick={eliminar}><i aria-hidden="true" className="bi bi-trash me-1" />Eliminar</button>}>
       {cargando || !d ? <Spinner /> : (
         <div className="row g-4">
           <div className="col-12 col-md-7">
@@ -44,10 +44,10 @@ function DefectoDetalle({ id, puedeAdministrar, onClose, onCambio }) {
             <div className="d-flex flex-wrap gap-2 mb-3">
               {TRANSICIONES_DEFECTO[d.estado].map((e) => (
                 <button key={e} type="button" className="btn btn-soft btn-sm" disabled={enviando} onClick={() => guardar({ estado: e, ...(comentario.trim() ? { comentario: comentario.trim() } : {}) })}>
-                  <i className={`bi ${ESTADOS_DEFECTO[e].icon} me-1`} style={{ color: ESTADOS_DEFECTO[e].accent }} />{ESTADOS_DEFECTO[e].label}
+                  <i aria-hidden="true" className={`bi ${ESTADOS_DEFECTO[e].icon} me-1`} style={{ color: ESTADOS_DEFECTO[e].accent }} />{ESTADOS_DEFECTO[e].label}
                 </button>
               ))}
-              <button type="button" className="btn btn-ghost btn-sm" disabled={enviando || !comentario.trim()} onClick={() => guardar({ comentario: comentario.trim() })}><i className="bi bi-chat-left-text me-1" />Solo comentar</button>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={enviando || !comentario.trim()} onClick={() => guardar({ comentario: comentario.trim() })}><i aria-hidden="true" className="bi bi-chat-left-text me-1" />Solo comentar</button>
             </div>
             {d.estado === 'resuelto' && <Alert tipo="info">Al aprobarse una reprueba del caso {d.caso?.codigo}, este defecto se cerrará automáticamente.</Alert>}
 

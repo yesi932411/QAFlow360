@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { EMAIL_RE } from '../services/validation.js';
 
@@ -10,16 +10,23 @@ const FEATURES = [
 ];
 
 export default function LoginPage() {
-  const { usuario, login } = useAuth();
-  const navigate = useNavigate();
+  const { usuario, login, sesionExpirada } = useAuth();
   const location = useLocation();
   const [form, setForm] = useState({ correo: '', password: '' });
   const [verPassword, setVerPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [recienIngresado, setRecienIngresado] = useState(false);
 
-  if (usuario) return <Navigate to="/" replace />;
+  // Un enlace profundo (p. ej. /t/proyecto-1/defectos?id=…) se respeta tras el login. Si no lo hay,
+  // quien acaba de entrar elige proyecto (o entra directo si tiene uno) y quien ya tenía sesión va al inicio.
+  // Es el único punto de salida: al guardarse el usuario en el contexto este componente se vuelve a pintar.
+  if (usuario) {
+    const from = location.state?.from;
+    const desde = from?.pathname && from.pathname !== '/' ? `${from.pathname}${from.search || ''}` : null;
+    return <Navigate to={desde || (recienIngresado ? '/elegir' : '/')} replace />;
+  }
 
   const validar = () => {
     const e = {};
@@ -37,11 +44,11 @@ export default function LoginPage() {
     if (Object.keys(e).length) return;
     setEnviando(true);
     try {
+      setRecienIngresado(true);
       await login(form.correo.trim(), form.password);
-      navigate(location.state?.from?.pathname || '/', { replace: true });
     } catch (err) {
+      setRecienIngresado(false);
       setError(err.status === 401 ? 'Correo o contraseña incorrectos.' : err.message);
-    } finally {
       setEnviando(false);
     }
   };
@@ -61,7 +68,7 @@ export default function LoginPage() {
           <div className="d-grid gap-4">
             {FEATURES.map((f) => (
               <div className="qf-auth-feature" key={f.title}>
-                <i className={`bi ${f.icon}`} />
+                <i aria-hidden="true" className={`bi ${f.icon}`} />
                 <div>
                   <div className="fw-semibold">{f.title}</div>
                   <div className="opacity-75 small">{f.text}</div>
@@ -86,7 +93,7 @@ export default function LoginPage() {
               <label htmlFor="correo" className="form-label">Correo</label>
               <div className="position-relative">
                 <input id="correo" type="email" placeholder="tu@correo.com" className={`form-control ps-5 ${errors.correo ? 'is-invalid' : ''}`} autoComplete="username" value={form.correo} onChange={set('correo')} />
-                <i className="bi bi-envelope position-absolute text-body-secondary" style={{ left: '1rem', top: '.7rem' }} />
+                <i aria-hidden="true" className="bi bi-envelope position-absolute text-body-secondary" style={{ left: '1rem', top: '.7rem' }} />
                 {errors.correo && <div className="invalid-feedback">{errors.correo}</div>}
               </div>
             </div>
@@ -94,20 +101,25 @@ export default function LoginPage() {
               <label htmlFor="password" className="form-label">Contraseña</label>
               <div className="position-relative">
                 <input id="password" type={verPassword ? 'text' : 'password'} placeholder="••••••••" className={`form-control ps-5 pe-5 ${errors.password ? 'is-invalid' : ''}`} autoComplete="current-password" value={form.password} onChange={set('password')} />
-                <i className="bi bi-lock position-absolute text-body-secondary" style={{ left: '1rem', top: '.7rem' }} />
+                <i aria-hidden="true" className="bi bi-lock position-absolute text-body-secondary" style={{ left: '1rem', top: '.7rem' }} />
                 <button type="button" className="btn btn-ghost btn-icon position-absolute" style={{ right: '.25rem', top: '.2rem' }} onClick={() => setVerPassword((v) => !v)} aria-label={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}>
-                  <i className={`bi ${verPassword ? 'bi-eye-slash' : 'bi-eye'}`} />
+                  <i aria-hidden="true" className={`bi ${verPassword ? 'bi-eye-slash' : 'bi-eye'}`} />
                 </button>
                 {errors.password && <div className="invalid-feedback">{errors.password}</div>}
               </div>
             </div>
+            {sesionExpirada && !error && (
+              <div className="alert alert-info d-flex align-items-center gap-2 py-2" role="status">
+                <i aria-hidden="true" className="bi bi-clock-history" />Tu sesión expiró. Vuelve a ingresar para continuar.
+              </div>
+            )}
             {error && (
               <div className="alert alert-danger d-flex align-items-center gap-2 py-2" role="alert">
-                <i className="bi bi-exclamation-circle-fill" />{error}
+                <i aria-hidden="true" className="bi bi-exclamation-circle-fill" />{error}
               </div>
             )}
             <button type="submit" className="btn btn-primary w-100 py-2" disabled={enviando}>
-              {enviando ? <><span className="spinner-border spinner-border-sm me-2" />Ingresando…</> : <>Entrar <i className="bi bi-arrow-right ms-1" /></>}
+              {enviando ? <><span className="spinner-border spinner-border-sm me-2" />Ingresando…</> : <>Entrar <i aria-hidden="true" className="bi bi-arrow-right ms-1" /></>}
             </button>
           </form>
         </div>

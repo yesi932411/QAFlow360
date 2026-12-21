@@ -10,7 +10,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 
 export default [
-  { ignores: ['dist/', 'node_modules/', 'coverage/'] },
+  { ignores: ['dist/', 'node_modules/', 'coverage/', 'e2e/node_modules/', 'e2e/test-results/', 'e2e/playwright-report/'] },
 
   js.configs.recommended,
   reactHooks.configs.flat['recommended-latest'],
@@ -49,6 +49,12 @@ export default [
   // Configuración de Vite y de ESLint: corren en Node.
   {
     files: ['vite.config.js', 'eslint.config.js'],
+    languageOptions: { globals: { ...globals.node } },
+  },
+
+  // Pruebas E2E (Playwright): corren en Node, no en el navegador.
+  {
+    files: ['e2e/**/*.js'],
     languageOptions: { globals: { ...globals.node } },
   },
 ];

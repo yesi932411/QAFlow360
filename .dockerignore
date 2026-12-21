@@ -26,3 +26,6 @@ docker-compose*.yml
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+# Pruebas E2E: corren en su propio contenedor (e2e/compose.yaml)
+e2e

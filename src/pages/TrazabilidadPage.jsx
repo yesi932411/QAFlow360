@@ -48,7 +48,7 @@ export default function TrazabilidadPage() {
       </div>
 
       <div className="qf-card overflow-hidden">
-        <div className="p-3 border-bottom fw-semibold"><i className="bi bi-diagram-3 me-2" />Matriz de trazabilidad</div>
+        <div className="p-3 border-bottom fw-semibold"><i aria-hidden="true" className="bi bi-diagram-3 me-2" />Matriz de trazabilidad</div>
         {cargando ? <Spinner /> : !data?.filas.length ? (
           <EmptyState icon="bi-diagram-3" accent="#ffb020" title="Sin historias">{versionId ? 'Esta versión no tiene historias asignadas.' : 'El proyecto aún no tiene historias.'}</EmptyState>
         ) : (
@@ -76,7 +76,7 @@ export default function TrazabilidadPage() {
                         <div className="d-flex flex-wrap gap-1">
                           {c.defectos.map((d) => (
                             <Link key={d.id} to={ruta(`/defectos?id=${d.id}`)} className="qf-chip" title={`${d.titulo} · ${SEVERIDADES[d.severidad].label} · ${ESTADOS_DEFECTO[d.estado].label}`}>
-                              <i className={`bi ${SEVERIDADES[d.severidad].icon}`} style={{ color: SEVERIDADES[d.severidad].accent }} />{d.codigo}
+                              <i aria-hidden="true" className={`bi ${SEVERIDADES[d.severidad].icon}`} style={{ color: SEVERIDADES[d.severidad].accent }} />{d.codigo}
                               <span className="text-body-secondary fw-normal">{ESTADOS_DEFECTO[d.estado].label}</span>
                             </Link>
                           ))}

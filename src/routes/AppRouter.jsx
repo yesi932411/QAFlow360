@@ -4,6 +4,7 @@ import ProtectedRoute from '../components/ProtectedRoute.jsx';
 import { ProyectoProvider } from '../context/ProyectoContext.jsx';
 import CasosPage from '../pages/CasosPage.jsx';
 import DashboardPage from '../pages/DashboardPage.jsx';
+import ElegirProyectoPage from '../pages/ElegirProyectoPage.jsx';
 import DefectosPage from '../pages/DefectosPage.jsx';
 import LoginPage from '../pages/LoginPage.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
@@ -14,7 +15,8 @@ import UsuariosPage from '../pages/UsuariosPage.jsx';
 import ValidacionesPage from '../pages/ValidacionesPage.jsx';
 import { Inicio, TenantRoute } from './TenantRoute.jsx';
 
-// Globales: /proyectos y /usuarios. Todo lo de un proyecto vive bajo /t/{slug} (multi-tenant).
+// Globales: / (tablero del admin o redirección), /elegir, /proyectos y /usuarios.
+// Todo lo de un proyecto vive bajo /t/{slug} (multi-tenant).
 export default function AppRouter() {
   return (
     <Routes>
@@ -22,6 +24,7 @@ export default function AppRouter() {
       <Route element={<ProtectedRoute />}>
         <Route element={<ProyectoProvider><Layout /></ProyectoProvider>}>
           <Route index element={<Inicio />} />
+          <Route path="elegir" element={<ElegirProyectoPage />} />
           <Route path="proyectos" element={<ProyectosPage />} />
           <Route path="t/:slug" element={<TenantRoute />}>
             <Route index element={<DashboardPage />} />

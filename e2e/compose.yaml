@@ -1,0 +1,103 @@
+# QAFlow 360 · Pruebas E2E (Playwright) — entorno aislado y desechable
+#
+# Levanta su propia base de datos en memoria, la API del repo Backend y este frontend, y corre las
+# pruebas en el navegador. No publica puertos ni toca los datos de desarrollo (tablas qaflow-e2e-).
+#
+#   docker compose -f e2e/compose.yaml run --rm --build e2e     corre todas las pruebas
+#   docker compose -f e2e/compose.yaml run --rm e2e npx playwright test m03   solo un módulo
+#   docker compose -f e2e/compose.yaml down -v                  apaga y borra todo
+#
+# Requisito: el repo del Backend junto a este (../Backend). Otra ruta: BACKEND_DIR=/ruta/al/backend.
+# Reporte HTML: e2e/playwright-report/index.html · capturas y trazas de fallos: e2e/test-results/
+
+name: qaflow360-e2e
+
+x-api-env: &api-env
+  NODE_ENV: development
+  PORT: "8000"
+  AWS_REGION: us-east-1
+  DYNAMODB_ENDPOINT: http://db:8000
+  AWS_ACCESS_KEY_ID: local
+  AWS_SECRET_ACCESS_KEY: local
+  TABLE_PREFIX: qaflow-e2e-
+  CORS_ORIGINS: http://frontend:3000
+  BCRYPT_ROUNDS: "4"
+  # Las pruebas inician sesión muchas veces desde la misma IP.
+  LOGIN_RATE_MAX: "100000"
+  RATE_MAX: "1000000"
+  ADMIN_EMAIL: admin@local.qaflow360
+  ADMIN_PASSWORD: admin12345
+
+x-api-image: &api-image
+  image: qaflow360-backend:e2e
+  build:
+    context: ${BACKEND_DIR:-../../Backend}
+    target: development
+
+services:
+  db:
+    image: amazon/dynamodb-local:latest
+    command: ["-jar", "DynamoDBLocal.jar", "-inMemory", "-sharedDb"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://localhost:8000 || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrations:
+    <<: *api-image
+    command: ["npm", "run", "db:migrate"]
+    environment: *api-env
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    restart: "no"
+
+  api:
+    <<: *api-image
+    command: ["node", "src/server.js"]
+    environment: *api-env
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8000/api/v1/health || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # No se llama "web": Chromium trae ese nombre en su lista HSTS precargada y lo forzaría a HTTPS.
+  frontend:
+    image: qaflow360-frontend:e2e
+    build:
+      context: ..
+    environment:
+      VITE_API_URL: /api/v1
+      VITE_PROXY_TARGET: http://api:8000
+      VITE_ALLOWED_HOSTS: frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  e2e:
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
+    working_dir: /e2e
+    command: ["sh", "-c", "npm ci --no-fund --no-audit && npx playwright test"]
+    environment:
+      BASE_URL: http://frontend:3000
+      API_URL: http://api:8000/api/v1
+      CI: ${CI:-}
+    volumes:
+      - ./:/e2e
+      - /e2e/node_modules
+    ipc: host
+    depends_on:
+      frontend:
+        condition: service_healthy

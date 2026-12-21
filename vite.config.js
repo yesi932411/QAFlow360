@@ -9,6 +9,9 @@ export default defineConfig(({ mode }) => {
       host: true,
       port: 3000,
       strictPort: true,
+      // Nombres de host extra aceptados (p. ej. "web" en la red de las pruebas E2E). Por defecto Vite
+      // solo acepta localhost; nunca se usa en producción (Amplify sirve el build estático).
+      ...(env.VITE_ALLOWED_HOSTS ? { allowedHosts: env.VITE_ALLOWED_HOSTS.split(',').map((h) => h.trim()) } : {}),
       // En Docker sobre Windows los eventos de archivo no cruzan el bind mount: se usa sondeo.
       watch: { usePolling: env.VITE_USE_POLLING === 'true' },
       // Entrando por http://localhost:3000, /api se reenvía a la API.

@@ -81,3 +81,8 @@ export const validaciones = {
   get: (slug, id) => api.get(t(slug, `/validaciones/${id}`)),
   remove: (slug, id) => api.delete(t(slug, `/validaciones/${id}`)),
 };
+
+// Tablero del administrador de plataforma: cifras agregadas de todos los proyectos.
+export const plataforma = {
+  resumen: () => api.get('/plataforma/resumen'),
+};

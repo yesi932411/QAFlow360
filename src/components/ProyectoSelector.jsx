@@ -7,7 +7,7 @@ export default function ProyectoSelector() {
   if (!proyectos.length) return null;
   return (
     <div className="qf-project-wrap">
-      <i className="bi bi-kanban-fill" />
+      <i aria-hidden="true" className="bi bi-kanban-fill" />
       <select className="form-select form-select-sm qf-project-select" value={slug || ''} onChange={(e) => seleccionar(e.target.value)} aria-label="Proyecto activo">
         {proyectos.map((p) => <option key={p.id} value={p.slug}>{p.nombre}</option>)}
       </select>

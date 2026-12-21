@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import UsuarioForm from '../components/UsuarioForm.jsx';
 import { Avatar, EmptyState, PageHeader, Pill, Spinner } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { createUsuario, listUsuarios, updateUsuario } from '../services/usuarios.service.js';
 
-const ROL = {
-  admin: { label: 'Administrador', accent: '#6c5ce7' },
+const ROL_PROYECTO = {
+  admin_proyecto: { label: 'Admin', accent: '#6c5ce7' },
   qa: { label: 'QA', accent: '#00c2a8' },
 };
 
@@ -18,6 +18,8 @@ export default function UsuariosPage() {
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [busqueda, setBusqueda] = useState('');
+  const [resultados, setResultados] = useState(null); // búsqueda en el servidor; null = sin búsqueda
+  const ultimaBusqueda = useRef(0);
   const [formulario, setFormulario] = useState(null); // null | 'nuevo' | usuario a editar
 
   // Pide una página; el estado cambia solo cuando llega la respuesta.
@@ -39,18 +41,34 @@ export default function UsuariosPage() {
     pedir(siguiente);
   };
 
-  const visibles = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
-    return q ? items.filter((u) => `${u.nombre} ${u.correo}`.toLowerCase().includes(q)) : items;
-  }, [items, busqueda]);
+  // La búsqueda la hace el servidor sobre todas las cuentas (no solo las páginas ya cargadas).
+  // Se espera a que la persona deje de escribir; si llegan respuestas viejas, gana la última.
+  useEffect(() => {
+    const q = busqueda.trim();
+    const id = ++ultimaBusqueda.current;
+    const t = setTimeout(() => {
+      if (!q) { setResultados(null); return; }
+      listUsuarios({ limit: 100, q })
+        .then((res) => { if (id === ultimaBusqueda.current) { setResultados(res.items); setError(''); } })
+        .catch((err) => { if (id === ultimaBusqueda.current) setError(err.message); });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [busqueda]);
+
+  const visibles = resultados ?? items;
 
   const resumen = useMemo(() => ({
     total: items.length,
     activos: items.filter((u) => u.activo).length,
-    admins: items.filter((u) => u.rol === 'admin').length,
+    adminsProyecto: items.filter((u) => u.proyectos?.some((p) => p.rol === 'admin_proyecto')).length,
   }), [items]);
 
-  const reemplazar = (u) => setItems((prev) => prev.map((x) => (x.id === u.id ? u : x)));
+  // PATCH no devuelve los proyectos de la cuenta: se conservan los que ya había.
+  const reemplazar = (u) => {
+    const fundir = (lista) => lista.map((x) => (x.id === u.id ? { ...x, ...u } : x));
+    setItems(fundir);
+    setResultados((r) => (r ? fundir(r) : r));
+  };
 
   const guardar = async (data) => {
     if (formulario === 'nuevo') {
@@ -81,10 +99,10 @@ export default function UsuariosPage() {
     <>
       <PageHeader
         title="Usuarios"
-        subtitle="Cuentas de la plataforma y su rol global."
+        subtitle="Cuentas de la plataforma y los proyectos a los que pertenece cada una."
         actions={!formulario && (
           <button type="button" className="btn btn-primary" onClick={() => abrir('nuevo')}>
-            <i className="bi bi-plus-lg me-1" />Nuevo usuario
+            <i aria-hidden="true" className="bi bi-plus-lg me-1" />Nuevo usuario
           </button>
         )}
       />
@@ -93,11 +111,11 @@ export default function UsuariosPage() {
         {[
           { label: 'Usuarios', value: resumen.total, icon: 'bi-people-fill', accent: '#fd79a8' },
           { label: 'Activos', value: resumen.activos, icon: 'bi-person-check-fill', accent: '#22c55e' },
-          { label: 'Administradores', value: resumen.admins, icon: 'bi-shield-lock-fill', accent: '#6c5ce7' },
+          { label: 'Admins de proyecto', value: resumen.adminsProyecto, icon: 'bi-shield-lock-fill', accent: '#6c5ce7' },
         ].map((s) => (
           <div className="col-12 col-sm-4" key={s.label}>
             <div className="qf-card qf-stat d-flex align-items-center gap-3" style={{ '--accent': s.accent }}>
-              <div className="qf-stat-icon"><i className={`bi ${s.icon}`} /></div>
+              <div className="qf-stat-icon"><i aria-hidden="true" className={`bi ${s.icon}`} /></div>
               <div>
                 <div className="qf-stat-value" style={{ fontSize: '1.6rem' }}>{s.value}</div>
                 <div className="small text-body-secondary">{s.label}</div>
@@ -110,20 +128,20 @@ export default function UsuariosPage() {
       {formulario && (
         <UsuarioForm key={formulario === 'nuevo' ? 'nuevo' : formulario.id} usuario={formulario === 'nuevo' ? null : formulario} onSubmit={guardar} onCancel={() => setFormulario(null)} />
       )}
-      {aviso && <div className="alert alert-success d-flex align-items-center gap-2 py-2" role="status"><i className="bi bi-check-circle-fill" />{aviso}</div>}
-      {error && <div className="alert alert-danger d-flex align-items-center gap-2 py-2" role="alert"><i className="bi bi-exclamation-circle-fill" />{error}</div>}
+      {aviso && <div className="alert alert-success d-flex align-items-center gap-2 py-2" role="status"><i aria-hidden="true" className="bi bi-check-circle-fill" />{aviso}</div>}
+      {error && <div className="alert alert-danger d-flex align-items-center gap-2 py-2" role="alert"><i aria-hidden="true" className="bi bi-exclamation-circle-fill" />{error}</div>}
 
       <div className="qf-card overflow-hidden">
         <div className="p-3 border-bottom d-flex flex-wrap gap-2 align-items-center">
           <div className="position-relative flex-grow-1" style={{ maxWidth: 360 }}>
-            <i className="bi bi-search position-absolute text-body-secondary" style={{ left: '.9rem', top: '.65rem' }} />
+            <i aria-hidden="true" className="bi bi-search position-absolute text-body-secondary" style={{ left: '.9rem', top: '.65rem' }} />
             <input type="search" className="form-control ps-5" placeholder="Buscar por nombre o correo" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar usuarios" />
           </div>
         </div>
         <div className="table-responsive">
           <table className="table qf-table align-middle">
             <thead>
-              <tr><th>Usuario</th><th>Rol</th><th>Estado</th><th className="text-end">Acciones</th></tr>
+              <tr><th>Usuario</th><th>Proyectos</th><th>Estado</th><th className="text-end">Acciones</th></tr>
             </thead>
             <tbody>
               {visibles.map((u) => (
@@ -137,15 +155,22 @@ export default function UsuariosPage() {
                       </div>
                     </div>
                   </td>
-                  <td><Pill accent={ROL[u.rol]?.accent}>{ROL[u.rol]?.label || u.rol}</Pill></td>
+                  <td>
+                    {u.rol === 'admin' ? <Pill accent="#fd79a8">Administrador de plataforma</Pill>
+                      : u.proyectos?.length ? (
+                        <div className="d-flex flex-wrap gap-1">
+                          {u.proyectos.map((p) => <Pill key={p.id} accent={ROL_PROYECTO[p.rol]?.accent}>{p.nombre} · {ROL_PROYECTO[p.rol]?.label}</Pill>)}
+                        </div>
+                      ) : <span className="small text-body-secondary">Sin proyectos</span>}
+                  </td>
                   <td><Pill dot accent={u.activo ? '#22c55e' : '#a3a6bf'}>{u.activo ? 'Activo' : 'Inactivo'}</Pill></td>
                   <td className="text-end text-nowrap">
                     <button type="button" className="btn btn-ghost btn-icon" onClick={() => abrir(u)} title="Editar" aria-label={`Editar ${u.nombre}`}>
-                      <i className="bi bi-pencil" />
+                      <i aria-hidden="true" className="bi bi-pencil" />
                     </button>
-                    {u.id !== yo.id && (
+                    {u.id !== yo.id && u.rol !== 'admin' && (
                       <button type="button" className={`btn btn-ghost btn-icon ${u.activo ? 'text-danger' : 'text-success'}`} onClick={() => alternarActivo(u)} title={u.activo ? 'Desactivar' : 'Activar'} aria-label={`${u.activo ? 'Desactivar' : 'Activar'} ${u.nombre}`}>
-                        <i className={`bi ${u.activo ? 'bi-person-dash' : 'bi-person-check'}`} />
+                        <i aria-hidden="true" className={`bi ${u.activo ? 'bi-person-dash' : 'bi-person-check'}`} />
                       </button>
                     )}
                   </td>
@@ -160,7 +185,7 @@ export default function UsuariosPage() {
           </EmptyState>
         )}
         {cargando && <Spinner />}
-        {!cargando && cursor && (
+        {!cargando && cursor && resultados === null && (
           <div className="text-center p-3 border-top">
             <button type="button" className="btn btn-soft" onClick={() => cargar(cursor)}>Cargar más</button>
           </div>

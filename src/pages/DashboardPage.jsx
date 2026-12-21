@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import ApiStatus from '../components/ApiStatus.jsx';
 import { BarrasApiladas, BarrasCategoria } from '../components/charts.jsx';
 import QualityGate from '../components/QualityGate.jsx';
-import { EmptyState, SinProyecto, Spinner, Tag } from '../components/ui.jsx';
+import { EmptyState, Kpi, SinProyecto, Spinner, Tag } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useProyecto } from '../context/ProyectoContext.jsx';
 import { useCarga } from '../hooks.js';
@@ -29,20 +29,6 @@ const saludo = () => {
 const RES = ['aprobado', 'fallido', 'bloqueado'];
 const SEV = ['critica', 'alta', 'media', 'baja'];
 const diaCorto = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('es-CO', { day: '2-digit', month: 'short' });
-
-function Kpi({ label, value, hint, icon, accent, meta }) {
-  return (
-    <div className="qf-card qf-stat" style={{ '--accent': accent }}>
-      <div className="d-flex justify-content-between align-items-start mb-3">
-        <div className="qf-stat-icon"><i className={`bi ${icon}`} /></div>
-        <span className="small text-body-secondary position-relative" style={{ zIndex: 1 }}>{meta}</span>
-      </div>
-      <div className="text-body-secondary small fw-semibold">{label}</div>
-      <div className="qf-stat-value my-1">{value}</div>
-      <div className="small text-body-secondary">{hint}</div>
-    </div>
-  );
-}
 
 export default function DashboardPage() {
   const { usuario } = useAuth();
@@ -113,7 +99,7 @@ export default function DashboardPage() {
                   <div className="qf-chart" style={{ height: 180 }}>
                     <BarrasCategoria nombre="Defectos abiertos" etiquetas={SEV.map((k) => SEVERIDADES[k].label)} valores={SEV.map((k) => r.defectosAbiertosPorSeveridad[k])} colores={SEV.map((k) => SEVERIDADES[k].accent)} />
                   </div>
-                ) : <div className="qf-finding"><i className="bi bi-check-circle-fill text-success" />No hay defectos abiertos.</div>}
+                ) : <div className="qf-finding"><i aria-hidden="true" className="bi bi-check-circle-fill text-success" />No hay defectos abiertos.</div>}
               </div>
             </div>
           </div>
@@ -124,7 +110,7 @@ export default function DashboardPage() {
                 <div className="d-flex justify-content-between align-items-center mb-2">
                   <h2 className="h5 mb-0">Ejecuciones de los últimos 14 días</h2>
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTabla(!tabla)} aria-pressed={tabla}>
-                    <i className={`bi ${tabla ? 'bi-bar-chart' : 'bi-table'} me-1`} />{tabla ? 'Ver gráfico' : 'Ver tabla'}
+                    <i aria-hidden="true" className={`bi ${tabla ? 'bi-bar-chart' : 'bi-table'} me-1`} />{tabla ? 'Ver gráfico' : 'Ver tabla'}
                   </button>
                 </div>
                 {tabla ? (
@@ -153,7 +139,7 @@ export default function DashboardPage() {
                   ['Validaciones Excel', r.totales.validaciones, 'bi-file-earmark-spreadsheet'],
                 ].map(([l, n, i, h]) => (
                   <div key={l} className="d-flex align-items-center gap-2 py-2 border-bottom">
-                    <i className={`bi ${i} text-primary`} /><span className="flex-grow-1 small">{l}{h && <span className="text-body-secondary"> · {h}</span>}</span><b>{n}</b>
+                    <i aria-hidden="true" className={`bi ${i} text-primary`} /><span className="flex-grow-1 small">{l}{h && <span className="text-body-secondary"> · {h}</span>}</span><b>{n}</b>
                   </div>
                 ))}
                 {r.ultimasValidaciones[0] && (

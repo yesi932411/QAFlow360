@@ -14,7 +14,7 @@ const MAX_MB = 2;
 function Archivo({ id, label, accent, archivo, onChange }) {
   return (
     <label htmlFor={id} className={`qf-dropzone ${archivo ? 'has-file' : ''}`} style={{ '--accent': accent }}>
-      <i className={`bi ${archivo ? 'bi-file-earmark-check-fill' : 'bi-file-earmark-spreadsheet'}`} />
+      <i aria-hidden="true" className={`bi ${archivo ? 'bi-file-earmark-check-fill' : 'bi-file-earmark-spreadsheet'}`} />
       <div className="fw-semibold mt-2">{label}</div>
       <div className="small text-body-secondary text-break">{archivo ? `${archivo.name} · ${(archivo.size / 1024).toFixed(0)} KB` : `Selecciona un .xlsx (máx. ${MAX_MB} MB)`}</div>
       <input id={id} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="visually-hidden"
@@ -68,7 +68,7 @@ export function ResultadoValidacion({ v }) {
       <div className="qf-tabs mb-3" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`qf-tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
-            <i className={`bi ${t.icon}`} />{t.label}<span className="badge rounded-pill text-bg-light border">{conteo[t.id]}</span>
+            <i aria-hidden="true" className={`bi ${t.icon}`} />{t.label}<span className="badge rounded-pill text-bg-light border">{conteo[t.id]}</span>
           </button>
         ))}
       </div>
@@ -78,7 +78,7 @@ export function ResultadoValidacion({ v }) {
             <table className="table qf-table table-sm align-middle">
               <thead><tr><th>Clave</th><th>Columna</th><th>Valor en A</th><th>Valor en B</th><th>Filas</th></tr></thead>
               <tbody>{dt.diferencias.map((d, i) => (
-                <tr key={i}><td className="qf-mono">{d.clave}</td><td>{d.columna}</td><td className="text-danger">{d.valorA || <i className="text-body-secondary">vacío</i>}</td><td className="text-success">{d.valorB || <i className="text-body-secondary">vacío</i>}</td><td className="small text-body-secondary">{d.filaA} / {d.filaB}</td></tr>
+                <tr key={i}><td className="qf-mono">{d.clave}</td><td>{d.columna}</td><td className="text-danger">{d.valorA || <i aria-hidden="true" className="text-body-secondary">vacío</i>}</td><td className="text-success">{d.valorB || <i aria-hidden="true" className="text-body-secondary">vacío</i>}</td><td className="small text-body-secondary">{d.filaA} / {d.filaB}</td></tr>
               ))}</tbody>
             </table>
           ) : <p className="text-body-secondary small">Sin diferencias en las columnas comparadas.</p>)}
@@ -159,7 +159,7 @@ export default function ValidacionesPage() {
             <p className="small text-body-secondary">Se lee la primera hoja; la fila 1 debe tener los encabezados. Máximo 5000 filas por archivo.</p>
             {!cols && (
               <button type="button" className="btn btn-primary" disabled={!a || !b || enviando} onClick={leerColumnas}>
-                {enviando ? <span className="spinner-border spinner-border-sm me-2" /> : <i className="bi bi-table me-1" />}Leer columnas
+                {enviando ? <span className="spinner-border spinner-border-sm me-2" /> : <i aria-hidden="true" className="bi bi-table me-1" />}Leer columnas
               </button>
             )}
             {cols && (
@@ -182,7 +182,7 @@ export default function ValidacionesPage() {
                     </Field>
                     <div className="col-12 col-md-3 d-flex gap-2 pb-md-4">
                       <button type="button" className="btn btn-primary flex-grow-1" disabled={enviando || !clave} onClick={comparar}>
-                        {enviando ? <span className="spinner-border spinner-border-sm" /> : <><i className="bi bi-arrow-left-right me-1" />Comparar</>}
+                        {enviando ? <span className="spinner-border spinner-border-sm" /> : <><i aria-hidden="true" className="bi bi-arrow-left-right me-1" />Comparar</>}
                       </button>
                     </div>
                   </div>
@@ -195,7 +195,7 @@ export default function ValidacionesPage() {
         </div>
         <div className="col-12 col-xl-4">
           <div className="qf-card overflow-hidden">
-            <div className="p-3 border-bottom fw-semibold"><i className="bi bi-clock-history me-2" />Historial</div>
+            <div className="p-3 border-bottom fw-semibold"><i aria-hidden="true" className="bi bi-clock-history me-2" />Historial</div>
             {!historial?.length ? <EmptyState icon="bi-file-earmark-spreadsheet" accent="#22c55e" title="Sin validaciones" /> : (
               <div className="list-group list-group-flush">
                 {historial.map((v) => (

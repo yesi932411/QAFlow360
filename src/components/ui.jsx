@@ -37,7 +37,7 @@ export function PageHeader({ title, subtitle, actions }) {
 export function EmptyState({ icon = 'bi-inbox', accent, title, children }) {
   return (
     <div className="qf-empty" style={accent ? { '--accent': accent } : undefined}>
-      <div className="qf-empty-icon"><i className={`bi ${icon}`} /></div>
+      <div className="qf-empty-icon"><i aria-hidden="true" className={`bi ${icon}`} /></div>
       <h2 className="h5">{title}</h2>
       {children && <p className="text-body-secondary mb-0 mx-auto" style={{ maxWidth: 420 }}>{children}</p>}
     </div>
@@ -57,7 +57,7 @@ export function Tag({ item, fallback }) {
   if (!item) return fallback ? <Pill>{fallback}</Pill> : null;
   return (
     <span className="qf-pill" style={{ '--accent': item.accent }}>
-      {item.icon && <i className={`bi ${item.icon}`} />}
+      {item.icon && <i aria-hidden="true" className={`bi ${item.icon}`} />}
       {item.label}
     </span>
   );
@@ -68,7 +68,7 @@ export function Alert({ tipo = 'success', children, onClose }) {
   const icon = { success: 'bi-check-circle-fill', danger: 'bi-exclamation-circle-fill', warning: 'bi-exclamation-triangle-fill', info: 'bi-info-circle-fill' }[tipo];
   return (
     <div className={`alert alert-${tipo} d-flex align-items-center gap-2 py-2 qf-fade`} role={tipo === 'danger' ? 'alert' : 'status'}>
-      <i className={`bi ${icon}`} />
+      <i aria-hidden="true" className={`bi ${icon}`} />
       <div className="flex-grow-1">{children}</div>
       {onClose && <button type="button" className="btn-close btn-sm" onClick={onClose} aria-label="Cerrar" />}
     </div>
@@ -87,7 +87,7 @@ export function Modal({ title, icon, accent = "#6c5ce7", size = "", onClose, chi
           <div className="modal-content qf-modal">
             <div className="modal-header">
               <div className="d-flex align-items-center gap-2">
-                {icon && <span className="qf-nav-icon" style={{ '--accent': accent }}><i className={`bi ${icon}`} /></span>}
+                {icon && <span className="qf-nav-icon" style={{ '--accent': accent }}><i aria-hidden="true" className={`bi ${icon}`} /></span>}
                 <h2 className="modal-title h5 mb-0">{title}</h2>
               </div>
               <button type="button" className="btn-close" onClick={onClose} aria-label="Cerrar" autoFocus />
@@ -129,12 +129,27 @@ export function SinProyecto() {
 export function Stat({ label, value, icon, accent, hint }) {
   return (
     <div className="qf-card qf-stat d-flex align-items-center gap-3" style={{ '--accent': accent }}>
-      <div className="qf-stat-icon"><i className={`bi ${icon}`} /></div>
+      <div className="qf-stat-icon"><i aria-hidden="true" className={`bi ${icon}`} /></div>
       <div>
         <div className="qf-stat-value" style={{ fontSize: '1.6rem' }}>{value}</div>
         <div className="small text-body-secondary">{label}</div>
         {hint && <div className="small text-body-secondary" style={{ fontSize: '.72rem' }}>{hint}</div>}
       </div>
+    </div>
+  );
+}
+
+// Indicador destacado de un tablero: valor grande, meta a la derecha y una pista debajo.
+export function Kpi({ label, value, hint, icon, accent, meta }) {
+  return (
+    <div className="qf-card qf-stat" style={{ '--accent': accent }}>
+      <div className="d-flex justify-content-between align-items-start mb-3">
+        <div className="qf-stat-icon"><i aria-hidden="true" className={`bi ${icon}`} /></div>
+        <span className="small text-body-secondary position-relative" style={{ zIndex: 1 }}>{meta}</span>
+      </div>
+      <div className="text-body-secondary small fw-semibold">{label}</div>
+      <div className="qf-stat-value my-1">{value}</div>
+      <div className="small text-body-secondary">{hint}</div>
     </div>
   );
 }

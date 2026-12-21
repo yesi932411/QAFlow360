@@ -16,7 +16,9 @@ function VersionForm({ version, onClose, onGuardada }) {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const submit = async (e) => {
     e.preventDefault();
-    const data = { nombre: form.nombre.trim(), descripcion: form.descripcion.trim(), estado: form.estado, ...(form.fechaObjetivo ? { fechaObjetivo: form.fechaObjetivo } : {}) };
+    // Al editar, vaciar la fecha objetivo la quita (null); al crear, simplemente no se envía.
+    const fechaObjetivo = form.fechaObjetivo || (version ? null : undefined);
+    const data = { nombre: form.nombre.trim(), descripcion: form.descripcion.trim(), estado: form.estado, ...(fechaObjetivo !== undefined ? { fechaObjetivo } : {}) };
     const res = await enviar(() => (version ? api.update(slug, version.id, data) : api.create(slug, data)));
     if (res) onGuardada(res);
   };
@@ -58,7 +60,7 @@ export default function VersionesTab({ versiones, puedeAdministrar, onCambio }) 
     <>
       <div className="d-flex justify-content-between align-items-center mb-3">
         <p className="text-body-secondary small mb-0">Las historias asignadas a una versión forman su alcance para el Quality Gate.</p>
-        {puedeAdministrar && <button type="button" className="btn btn-primary" onClick={() => setForm('nueva')}><i className="bi bi-plus-lg me-1" />Nueva versión</button>}
+        {puedeAdministrar && <button type="button" className="btn btn-primary" onClick={() => setForm('nueva')}><i aria-hidden="true" className="bi bi-plus-lg me-1" />Nueva versión</button>}
       </div>
       <Alert onClose={() => setAviso('')}>{aviso}</Alert>
       <Alert tipo="danger" onClose={() => setError('')}>{error}</Alert>
@@ -78,10 +80,10 @@ export default function VersionesTab({ versiones, puedeAdministrar, onCambio }) 
                 </div>
                 <p className="small text-body-secondary flex-grow-1">{v.descripcion || 'Sin descripción'}</p>
                 <div className="d-flex gap-2">
-                  <Link to={`/t/${slug}/trazabilidad?versionId=${v.id}`} className="btn btn-soft btn-sm flex-grow-1"><i className="bi bi-speedometer2 me-1" />Quality Gate</Link>
+                  <Link to={`/t/${slug}/trazabilidad?versionId=${v.id}`} className="btn btn-soft btn-sm flex-grow-1"><i aria-hidden="true" className="bi bi-speedometer2 me-1" />Quality Gate</Link>
                   {puedeAdministrar && <>
-                    <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => setForm(v)} aria-label={`Editar ${v.nombre}`}><i className="bi bi-pencil" /></button>
-                    <button type="button" className="btn btn-ghost btn-icon btn-sm text-danger" onClick={() => eliminar(v)} aria-label={`Eliminar ${v.nombre}`}><i className="bi bi-trash" /></button>
+                    <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => setForm(v)} aria-label={`Editar ${v.nombre}`}><i aria-hidden="true" className="bi bi-pencil" /></button>
+                    <button type="button" className="btn btn-ghost btn-icon btn-sm text-danger" onClick={() => eliminar(v)} aria-label={`Eliminar ${v.nombre}`}><i aria-hidden="true" className="bi bi-trash" /></button>
                   </>}
                 </div>
               </div>

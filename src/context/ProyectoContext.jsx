@@ -38,6 +38,9 @@ export function ProyectoProvider({ children }) {
     ? lista.find((p) => p.slug === slugUrl) || null
     : lista.find((p) => p.slug === ultimo) || lista[0] || null;
   const slug = activo?.slug || null;
+  // Último proyecto visitado, si sigue siendo del usuario (para entrar directo desde /).
+  const recordado = lista.some((p) => p.slug === ultimo) ? ultimo : null;
+  const esAdmin = usuario?.rol === 'admin';
 
   // Recordar el último tenant visitado: estado derivado de la URL (se ajusta en el render,
   // patrón recomendado por React) y copia en localStorage (sistema externo, en un efecto).
@@ -45,10 +48,11 @@ export function ProyectoProvider({ children }) {
   useEffect(() => { if (ultimo) localStorage.setItem(KEY, ultimo); }, [ultimo]);
 
   // Versiones del proyecto activo, guardadas junto al slug al que pertenecen: al cambiar de
-  // proyecto no se muestran las del anterior mientras llegan las nuevas.
+  // proyecto no se muestran las del anterior mientras llegan las nuevas. El admin de plataforma
+  // no participa en los proyectos: no las pide.
   const { data: versionesDe, recargar: recargarVersiones } = useCarga(
-    () => (slug ? versionesApi.list(slug).then((items) => ({ slug, items })) : Promise.resolve(null)),
-    [slug],
+    () => (slug && !esAdmin ? versionesApi.list(slug).then((items) => ({ slug, items })) : Promise.resolve(null)),
+    [slug, esAdmin],
   );
   const versiones = slug && versionesDe?.slug === slug ? versionesDe.items : SIN_VERSIONES;
 
@@ -68,16 +72,19 @@ export function ProyectoProvider({ children }) {
     proyectos: lista,
     activo,
     slug,
+    recordado,
     enTenant: Boolean(slugUrl),
     versiones,
     cargando,
-    // admin de plataforma o admin del proyecto activo
-    puedeAdministrar: Boolean(activo && (usuario?.rol === 'admin' || activo.miRol === 'admin_proyecto')),
+    // Trabajo de calidad que solo hace el admin del proyecto (versiones, borrados).
+    puedeAdministrar: Boolean(activo && activo.miRol === 'admin_proyecto'),
+    // Gobierno del proyecto (datos y miembros): admin del proyecto o admin de plataforma.
+    puedeGestionar: Boolean(activo && (esAdmin || activo.miRol === 'admin_proyecto')),
     ruta,
     seleccionar,
     recargar,
     recargarVersiones,
-  }), [lista, activo, slug, slugUrl, versiones, cargando, usuario, ruta, seleccionar, recargar, recargarVersiones]);
+  }), [lista, activo, slug, recordado, slugUrl, versiones, cargando, esAdmin, ruta, seleccionar, recargar, recargarVersiones]);
 
   return <ProyectoContext.Provider value={value}>{children}</ProyectoContext.Provider>;
 }

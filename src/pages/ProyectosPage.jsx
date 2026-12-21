@@ -11,7 +11,7 @@ import { listUsuarios } from '../services/usuarios.service.js';
 const ACENTOS = ['#6c5ce7', '#4facfe', '#00c2a8', '#fd79a8', '#ffb020', '#a55eea'];
 
 function NuevoProyecto({ onClose, onCreado }) {
-  const { data: usuarios } = useCarga(() => listUsuarios({ limit: 100 }).then((r) => r.items.filter((u) => u.activo)), []);
+  const { data: usuarios } = useCarga(() => listUsuarios({ limit: 100 }).then((r) => r.items.filter((u) => u.activo && u.rol !== 'admin')), []);
   const [form, setForm] = useState({ nombre: '', descripcion: '', responsableId: '' });
   const { errores, error, enviando, enviar } = useEnvio();
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -37,9 +37,9 @@ function NuevoProyecto({ onClose, onCreado }) {
         <Field id="p-desc" label="Descripción" error={errores.descripcion}>
           <textarea id="p-desc" rows="3" className="form-control" value={form.descripcion} onChange={set('descripcion')} />
         </Field>
-        <Field id="p-resp" label="Administrador del proyecto" error={errores.responsableId} hint="Queda como admin_proyecto y gestiona los miembros.">
+        <Field id="p-resp" label="Administrador del proyecto" error={errores.responsableId} hint="Queda como admin del proyecto y lidera su trabajo. El administrador de plataforma no puede ser líder ni miembro.">
           <select id="p-resp" className="form-select" value={form.responsableId} onChange={set('responsableId')}>
-            <option value="">Sin asignar (lo administras tú)</option>
+            <option value="">Sin asignar por ahora</option>
             {(usuarios || []).map((u) => <option key={u.id} value={u.id}>{u.nombre} · {u.correo}</option>)}
           </select>
         </Field>
@@ -58,7 +58,7 @@ export default function ProyectosPage() {
   return (
     <>
       <PageHeader title="Proyectos" subtitle={esAdmin ? 'Todos los proyectos de la plataforma.' : 'Los proyectos donde eres miembro.'}
-        actions={esAdmin && <button type="button" className="btn btn-primary" onClick={() => setNuevo(true)}><i className="bi bi-plus-lg me-1" />Nuevo proyecto</button>} />
+        actions={esAdmin && <button type="button" className="btn btn-primary" onClick={() => setNuevo(true)}><i aria-hidden="true" className="bi bi-plus-lg me-1" />Nuevo proyecto</button>} />
       <Alert onClose={() => setAviso('')}>{aviso}</Alert>
       {cargando && <Spinner />}
       {!cargando && !proyectos.length && (
@@ -69,7 +69,7 @@ export default function ProyectosPage() {
           <div className="col-12 col-md-6 col-xl-4" key={p.id}>
             <Link to={`/t/${p.slug}/proyecto`} className={`qf-card qf-project-card ${slug === p.slug ? 'is-active' : ''}`}>
               <div className="d-flex align-items-center gap-3 mb-3">
-                <span className="qf-stat-icon" style={{ '--accent': ACENTOS[i % ACENTOS.length] }}><i className="bi bi-kanban-fill" /></span>
+                <span className="qf-stat-icon" style={{ '--accent': ACENTOS[i % ACENTOS.length] }}><i aria-hidden="true" className="bi bi-kanban-fill" /></span>
                 <div className="overflow-hidden">
                   <div className="fw-bold text-truncate">{p.nombre}</div>
                   <div className="small text-body-secondary text-truncate"><span className="qf-mono">/t/{p.slug}</span> · Creado {fecha(p.creadoEn)}</div>
@@ -78,7 +78,7 @@ export default function ProyectosPage() {
               <p className="small text-body-secondary mb-3" style={{ minHeight: '2.5em' }}>{p.descripcion || 'Sin descripción'}</p>
               <div className="d-flex justify-content-between align-items-center">
                 <Tag item={ROLES_PROYECTO[p.miRol]} />
-                <span className="small fw-semibold text-primary">Abrir <i className="bi bi-arrow-right" /></span>
+                <span className="small fw-semibold text-primary">Abrir <i aria-hidden="true" className="bi bi-arrow-right" /></span>
               </div>
             </Link>
           </div>

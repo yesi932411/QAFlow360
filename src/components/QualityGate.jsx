@@ -24,12 +24,12 @@ export default function QualityGate({ data, compacto = false }) {
   return (
     <div>
       <div className="qf-gate mb-3" style={{ background: g.bg }}>
-        <i className={`bi ${g.icon}`} style={{ color: g.accent }} />
+        <i aria-hidden="true" className={`bi ${g.icon}`} style={{ color: g.accent }} />
         <div>
           <div className="small text-body-secondary">Quality Gate · {data.version.nombre}</div>
           <div className="fw-bold fs-5">{g.label}</div>
           {!compacto && <ul className="small mb-1 ps-3 mt-1">{data.qualityGate.motivos.map((m) => <li key={m}>{m}</li>)}</ul>}
-          <div className="text-body-secondary" style={{ fontSize: '.72rem' }}><i className="bi bi-person-raised-hand me-1" />{data.qualityGate.nota}</div>
+          <div className="text-body-secondary" style={{ fontSize: '.72rem' }}><i aria-hidden="true" className="bi bi-person-raised-hand me-1" />{data.qualityGate.nota}</div>
         </div>
       </div>
       <div className="d-grid gap-3">
