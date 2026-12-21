@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 
 const AVATAR_COLORS = ['#6c5ce7', '#fd79a8', '#4facfe', '#00c2a8', '#ffb020', '#a55eea'];
 
-export const initials = (nombre = '') => nombre.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || '?';
+const initials = (nombre = '') => nombre.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || '?';
 
 // Color estable por usuario (mismo nombre → mismo color).
 const colorFor = (seed = '') => AVATAR_COLORS[[...seed].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_COLORS.length];

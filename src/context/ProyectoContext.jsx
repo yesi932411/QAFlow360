@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useMatch, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
+import { useCarga } from '../hooks.js';
 import { proyectos as proyectosApi, versiones as versionesApi } from '../services/qaflow.service.js';
 
 // Proyecto activo = tenant de la URL (/t/{slug}/...). Fuera de un tenant (p. ej. /proyectos)
@@ -8,6 +9,7 @@ import { proyectos as proyectosApi, versiones as versionesApi } from '../service
 // El backend vuelve a validar la pertenencia en cada solicitud.
 const ProyectoContext = createContext(null);
 const KEY = 'qaflow360.proyectoActivo';
+const SIN_VERSIONES = [];
 
 export function ProyectoProvider({ children }) {
   const { usuario } = useAuth();
@@ -17,20 +19,18 @@ export function ProyectoProvider({ children }) {
   const resto = match?.params['*'] || '';
   const [lista, setLista] = useState([]);
   const [ultimo, setUltimo] = useState(() => localStorage.getItem(KEY));
-  const [versiones, setVersiones] = useState([]);
   const [cargando, setCargando] = useState(true);
 
+  // El proveedor solo existe con sesión iniciada (va dentro de ProtectedRoute).
   const recargar = useCallback(async () => {
-    if (!usuario) return;
-    setCargando(true);
     try {
       setLista(await proyectosApi.list());
     } finally {
       setCargando(false);
     }
-  }, [usuario]);
+  }, []);
 
-  useEffect(() => { recargar(); }, [recargar]);
+  useEffect(() => { recargar(); }, [recargar, usuario?.id]);
 
   // En un tenant manda la URL; si el slug no está en la lista, no hay proyecto activo (la ruta
   // muestra el aviso). Fuera de un tenant: el último visitado o el primero.
@@ -39,16 +39,18 @@ export function ProyectoProvider({ children }) {
     : lista.find((p) => p.slug === ultimo) || lista[0] || null;
   const slug = activo?.slug || null;
 
-  useEffect(() => {
-    if (slugUrl && activo) { localStorage.setItem(KEY, slugUrl); setUltimo(slugUrl); }
-  }, [slugUrl, activo]);
+  // Recordar el último tenant visitado: estado derivado de la URL (se ajusta en el render,
+  // patrón recomendado por React) y copia en localStorage (sistema externo, en un efecto).
+  if (slugUrl && activo && ultimo !== slugUrl) setUltimo(slugUrl);
+  useEffect(() => { if (ultimo) localStorage.setItem(KEY, ultimo); }, [ultimo]);
 
-  const recargarVersiones = useCallback(async () => {
-    if (!slug) { setVersiones([]); return; }
-    setVersiones(await versionesApi.list(slug));
-  }, [slug]);
-
-  useEffect(() => { recargarVersiones().catch(() => setVersiones([])); }, [recargarVersiones]);
+  // Versiones del proyecto activo, guardadas junto al slug al que pertenecen: al cambiar de
+  // proyecto no se muestran las del anterior mientras llegan las nuevas.
+  const { data: versionesDe, recargar: recargarVersiones } = useCarga(
+    () => (slug ? versionesApi.list(slug).then((items) => ({ slug, items })) : Promise.resolve(null)),
+    [slug],
+  );
+  const versiones = slug && versionesDe?.slug === slug ? versionesDe.items : SIN_VERSIONES;
 
   // Ruta dentro del tenant activo: ruta('/casos') → /t/proyecto-1/casos
   const ruta = useCallback((path = '', s = slug) => (s ? `/t/${s}${path}` : '/proyectos'), [slug]);

@@ -20,21 +20,24 @@ export default function UsuariosPage() {
   const [busqueda, setBusqueda] = useState('');
   const [formulario, setFormulario] = useState(null); // null | 'nuevo' | usuario a editar
 
-  const cargar = useCallback(async (siguiente) => {
-    setCargando(true);
-    setError('');
-    try {
-      const res = await listUsuarios({ limit: 20, cursor: siguiente });
+  // Pide una página; el estado cambia solo cuando llega la respuesta.
+  const pedir = useCallback((siguiente) => listUsuarios({ limit: 20, cursor: siguiente })
+    .then((res) => {
       setItems((prev) => (siguiente ? [...prev, ...res.items] : res.items));
       setCursor(res.nextCursor);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setCargando(false);
-    }
-  }, []);
+      setError('');
+    })
+    .catch((err) => setError(err.message))
+    .finally(() => setCargando(false)), []);
 
-  useEffect(() => { cargar(); }, [cargar]);
+  useEffect(() => { pedir(); }, [pedir]);
+
+  // "Cargar más" (evento del usuario): aquí sí se muestra el spinner antes de pedir.
+  const cargar = (siguiente) => {
+    setCargando(true);
+    setError('');
+    pedir(siguiente);
+  };
 
   const visibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase();

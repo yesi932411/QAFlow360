@@ -5,7 +5,7 @@ import { useProyecto } from '../../context/ProyectoContext.jsx';
 import { PRIORIDADES, fecha, opciones } from '../../services/catalogos.js';
 import { historias as api } from '../../services/qaflow.service.js';
 
-export const AUDITORIA = {
+const AUDITORIA = {
   sin_hallazgos: { label: 'Sin hallazgos', accent: '#0aac23', icon: 'bi-shield-check' },
   con_advertencias: { label: 'Advertencias', accent: '#fbb315', icon: 'bi-exclamation-triangle-fill' },
   con_errores: { label: 'Errores', accent: '#dc3c3d', icon: 'bi-x-octagon-fill' },
