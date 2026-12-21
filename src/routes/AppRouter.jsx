@@ -1,22 +1,42 @@
 import { Route, Routes } from 'react-router-dom';
 import Layout from '../components/Layout.jsx';
+import ProtectedRoute from '../components/ProtectedRoute.jsx';
+import { ProyectoProvider } from '../context/ProyectoContext.jsx';
+import CasosPage from '../pages/CasosPage.jsx';
 import DashboardPage from '../pages/DashboardPage.jsx';
+import DefectosPage from '../pages/DefectosPage.jsx';
 import LoginPage from '../pages/LoginPage.jsx';
-import PlaceholderPage from '../pages/PlaceholderPage.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
+import ProyectoDetailPage from '../pages/ProyectoDetailPage.jsx';
+import ProyectosPage from '../pages/ProyectosPage.jsx';
+import TrazabilidadPage from '../pages/TrazabilidadPage.jsx';
+import UsuariosPage from '../pages/UsuariosPage.jsx';
+import ValidacionesPage from '../pages/ValidacionesPage.jsx';
+import { Inicio, TenantRoute } from './TenantRoute.jsx';
 
+// Globales: /proyectos y /usuarios. Todo lo de un proyecto vive bajo /t/{slug} (multi-tenant).
 export default function AppRouter() {
   return (
     <Routes>
-      <Route element={<Layout />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="login" element={<LoginPage />} />
-        <Route path="proyectos" element={<PlaceholderPage title="Proyectos e historias de usuario" module="M02" />} />
-        <Route path="casos" element={<PlaceholderPage title="Casos y ejecuciones" module="M03" />} />
-        <Route path="defectos" element={<PlaceholderPage title="Defectos" module="M04" />} />
-        <Route path="validaciones" element={<PlaceholderPage title="Comparación de Excel" module="M05" />} />
-        <Route path="trazabilidad" element={<PlaceholderPage title="Trazabilidad e indicadores" module="M06" />} />
-        <Route path="*" element={<NotFoundPage />} />
+      <Route path="login" element={<LoginPage />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<ProyectoProvider><Layout /></ProyectoProvider>}>
+          <Route index element={<Inicio />} />
+          <Route path="proyectos" element={<ProyectosPage />} />
+          <Route path="t/:slug" element={<TenantRoute />}>
+            <Route index element={<DashboardPage />} />
+            <Route path="proyecto" element={<ProyectoDetailPage />} />
+            <Route path="casos" element={<CasosPage />} />
+            <Route path="defectos" element={<DefectosPage />} />
+            <Route path="validaciones" element={<ValidacionesPage />} />
+            <Route path="trazabilidad" element={<TrazabilidadPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+          <Route element={<ProtectedRoute roles={['admin']} />}>
+            <Route path="usuarios" element={<UsuariosPage />} />
+          </Route>
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
       </Route>
     </Routes>
   );

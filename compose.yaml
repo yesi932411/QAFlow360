@@ -1,0 +1,44 @@
+# QAFlow 360 · Frontend — entorno de desarrollo local
+#
+# Requisito: levantar primero el compose del Backend (crea la red qaflow360-net y la API).
+#
+#   docker compose up --build        levanta el frontend
+#   docker compose exec web <cmd>    ejecuta comandos dentro del contenedor (p. ej. npm test)
+#   docker compose down              apaga
+#
+# Acceso en el equipo:
+#   http://localhost:3000   Vite directo (su proxy envía /api a la API)
+#   http://localhost:8080   gateway Nginx del Backend (/ → este servicio, /api → API)
+
+name: qaflow360-frontend
+
+services:
+  web:
+    image: qaflow360-frontend:dev
+    build:
+      context: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      VITE_API_URL: /api/v1
+      VITE_PROXY_TARGET: http://api:8000
+      VITE_USE_POLLING: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      # Código montado para recarga automática de Vite.
+      - ./:/app
+      # node_modules queda dentro del contenedor (no se mezcla con el del equipo).
+      - /app/node_modules
+    networks:
+      qaflow360-net:
+        aliases:
+          - frontend
+    restart: unless-stopped
+
+networks:
+  # Red creada por el compose del Backend.
+  qaflow360-net:
+    name: qaflow360-net
+    external: true

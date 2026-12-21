@@ -1,0 +1,83 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useMatch, useNavigate } from 'react-router-dom';
+import { useAuth } from './AuthContext.jsx';
+import { proyectos as proyectosApi, versiones as versionesApi } from '../services/qaflow.service.js';
+
+// Proyecto activo = tenant de la URL (/t/{slug}/...). Fuera de un tenant (p. ej. /proyectos)
+// se recuerda el último visitado para el selector y los enlaces del menú.
+// El backend vuelve a validar la pertenencia en cada solicitud.
+const ProyectoContext = createContext(null);
+const KEY = 'qaflow360.proyectoActivo';
+
+export function ProyectoProvider({ children }) {
+  const { usuario } = useAuth();
+  const navigate = useNavigate();
+  const match = useMatch('/t/:slug/*');
+  const slugUrl = match?.params.slug;
+  const resto = match?.params['*'] || '';
+  const [lista, setLista] = useState([]);
+  const [ultimo, setUltimo] = useState(() => localStorage.getItem(KEY));
+  const [versiones, setVersiones] = useState([]);
+  const [cargando, setCargando] = useState(true);
+
+  const recargar = useCallback(async () => {
+    if (!usuario) return;
+    setCargando(true);
+    try {
+      setLista(await proyectosApi.list());
+    } finally {
+      setCargando(false);
+    }
+  }, [usuario]);
+
+  useEffect(() => { recargar(); }, [recargar]);
+
+  // En un tenant manda la URL; si el slug no está en la lista, no hay proyecto activo (la ruta
+  // muestra el aviso). Fuera de un tenant: el último visitado o el primero.
+  const activo = slugUrl
+    ? lista.find((p) => p.slug === slugUrl) || null
+    : lista.find((p) => p.slug === ultimo) || lista[0] || null;
+  const slug = activo?.slug || null;
+
+  useEffect(() => {
+    if (slugUrl && activo) { localStorage.setItem(KEY, slugUrl); setUltimo(slugUrl); }
+  }, [slugUrl, activo]);
+
+  const recargarVersiones = useCallback(async () => {
+    if (!slug) { setVersiones([]); return; }
+    setVersiones(await versionesApi.list(slug));
+  }, [slug]);
+
+  useEffect(() => { recargarVersiones().catch(() => setVersiones([])); }, [recargarVersiones]);
+
+  // Ruta dentro del tenant activo: ruta('/casos') → /t/proyecto-1/casos
+  const ruta = useCallback((path = '', s = slug) => (s ? `/t/${s}${path}` : '/proyectos'), [slug]);
+
+  // Cambiar de proyecto conserva el módulo (casos, defectos...) pero no los filtros ni ids,
+  // que pertenecen al proyecto anterior.
+  const seleccionar = useCallback((nuevo) => {
+    localStorage.setItem(KEY, nuevo);
+    setUltimo(nuevo);
+    const modulo = slugUrl ? resto.split('/')[0] : '';
+    navigate(`/t/${nuevo}${modulo ? `/${modulo}` : ''}`);
+  }, [navigate, slugUrl, resto]);
+
+  const value = useMemo(() => ({
+    proyectos: lista,
+    activo,
+    slug,
+    enTenant: Boolean(slugUrl),
+    versiones,
+    cargando,
+    // admin de plataforma o admin del proyecto activo
+    puedeAdministrar: Boolean(activo && (usuario?.rol === 'admin' || activo.miRol === 'admin_proyecto')),
+    ruta,
+    seleccionar,
+    recargar,
+    recargarVersiones,
+  }), [lista, activo, slug, slugUrl, versiones, cargando, usuario, ruta, seleccionar, recargar, recargarVersiones]);
+
+  return <ProyectoContext.Provider value={value}>{children}</ProyectoContext.Provider>;
+}
+
+export const useProyecto = () => useContext(ProyectoContext);

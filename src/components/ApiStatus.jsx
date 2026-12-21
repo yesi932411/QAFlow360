@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
 import { getHealth, getReadiness } from '../services/health.service.js';
+import { Pill } from './ui.jsx';
 
-// Indicador de conectividad frontend → API → DynamoDB. Útil para verificar el despliegue.
+const ESTADOS = {
+  up: { color: '#22c55e', texto: 'en línea' },
+  down: { color: '#ff5c7a', texto: 'sin conexión' },
+  checking: { color: '#a3a6bf', texto: 'verificando…' },
+};
+
+// Conectividad frontend → API → DynamoDB. Útil para verificar el despliegue.
 export default function ApiStatus() {
   const [state, setState] = useState({ api: 'checking', db: 'checking' });
 
@@ -16,13 +23,10 @@ export default function ApiStatus() {
     return () => { alive = false; };
   }, []);
 
-  const badge = (v) => ({ up: 'success', down: 'danger', checking: 'secondary' }[v]);
-  const text = (v) => ({ up: 'en línea', down: 'sin conexión', checking: 'verificando…' }[v]);
-
   return (
     <div className="d-flex flex-wrap gap-2">
-      <span className={`badge text-bg-${badge(state.api)}`}>API: {text(state.api)}</span>
-      <span className={`badge text-bg-${badge(state.db)}`}>Base de datos: {text(state.db)}</span>
+      <Pill dot accent={ESTADOS[state.api].color}>API {ESTADOS[state.api].texto}</Pill>
+      <Pill dot accent={ESTADOS[state.db].color}>Base de datos {ESTADOS[state.db].texto}</Pill>
     </div>
   );
 }

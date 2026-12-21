@@ -1,0 +1,83 @@
+// Endpoints de M02–M06. Cada función devuelve el JSON del backend.
+// Multi-tenant (ADR-004 del backend): todo lo de un proyecto vive bajo /t/{slug}; solo listar y
+// crear proyectos es global. El primer argumento de cada función de tenant es el slug.
+import { api } from './api.js';
+
+const qs = (params = {}) => {
+  const p = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '');
+  return p.length ? `?${new URLSearchParams(p)}` : '';
+};
+const t = (slug, path = '') => `/t/${encodeURIComponent(slug)}${path}`;
+
+export const proyectos = {
+  list: () => api.get('/proyectos'),
+  create: (data) => api.post('/proyectos', data),
+  get: (slug) => api.get(t(slug)),
+  update: (slug, data) => api.patch(t(slug), data),
+  remove: (slug) => api.delete(t(slug)),
+  miembros: (slug) => api.get(t(slug, '/miembros')),
+  addMiembro: (slug, data) => api.post(t(slug, '/miembros'), data),
+  updateMiembro: (slug, usuarioId, data) => api.patch(t(slug, `/miembros/${usuarioId}`), data),
+  removeMiembro: (slug, usuarioId) => api.delete(t(slug, `/miembros/${usuarioId}`)),
+  trazabilidad: (slug, versionId) => api.get(t(slug, `/trazabilidad${qs({ versionId })}`)),
+  resumen: (slug) => api.get(t(slug, '/resumen')),
+};
+
+export const versiones = {
+  list: (slug) => api.get(t(slug, '/versiones')),
+  create: (slug, data) => api.post(t(slug, '/versiones'), data),
+  update: (slug, id, data) => api.patch(t(slug, `/versiones/${id}`), data),
+  remove: (slug, id) => api.delete(t(slug, `/versiones/${id}`)),
+  qualityGate: (slug, id) => api.get(t(slug, `/versiones/${id}/quality-gate`)),
+};
+
+export const historias = {
+  list: (slug, versionId) => api.get(t(slug, `/requerimientos${qs({ versionId })}`)),
+  create: (slug, data) => api.post(t(slug, '/requerimientos'), data),
+  update: (slug, id, data) => api.patch(t(slug, `/requerimientos/${id}`), data),
+  revisar: (slug, id, comentario) => api.post(t(slug, `/requerimientos/${id}/revision`), comentario ? { comentario } : {}),
+  remove: (slug, id) => api.delete(t(slug, `/requerimientos/${id}`)),
+};
+
+export const casos = {
+  list: (slug, filtros) => api.get(t(slug, `/casos${qs(filtros)}`)),
+  get: (slug, id) => api.get(t(slug, `/casos/${id}`)),
+  create: (slug, data) => api.post(t(slug, '/casos'), data),
+  update: (slug, id, data) => api.patch(t(slug, `/casos/${id}`), data),
+  remove: (slug, id) => api.delete(t(slug, `/casos/${id}`)),
+};
+
+export const ejecuciones = {
+  list: (slug, filtros) => api.get(t(slug, `/ejecuciones${qs(filtros)}`)),
+  get: (slug, id) => api.get(t(slug, `/ejecuciones/${id}`)),
+  create: (slug, data) => api.post(t(slug, '/ejecuciones'), data),
+};
+
+export const evidencias = {
+  create: (slug, data) => api.post(t(slug, '/evidencias'), data),
+  remove: (slug, id) => api.delete(t(slug, `/evidencias/${id}`)),
+};
+
+export const defectos = {
+  list: (slug, filtros) => api.get(t(slug, `/defectos${qs(filtros)}`)),
+  get: (slug, id) => api.get(t(slug, `/defectos/${id}`)),
+  create: (slug, data) => api.post(t(slug, '/defectos'), data),
+  update: (slug, id, data) => api.patch(t(slug, `/defectos/${id}`), data),
+  remove: (slug, id) => api.delete(t(slug, `/defectos/${id}`)),
+};
+
+const archivos = (a, b, campos = {}) => {
+  const fd = new FormData();
+  Object.entries(campos).forEach(([k, v]) => v && fd.append(k, v));
+  fd.append('archivoA', a);
+  fd.append('archivoB', b);
+  return fd;
+};
+
+export const validaciones = {
+  columnas: (slug, a, b) => api.post(t(slug, '/validaciones/columnas'), archivos(a, b)),
+  comparar: (slug, a, b, campos) => api.post(t(slug, '/validaciones/comparar'), archivos(a, b, campos)),
+  list: (slug) => api.get(t(slug, '/validaciones')),
+  get: (slug, id) => api.get(t(slug, `/validaciones/${id}`)),
+  remove: (slug, id) => api.delete(t(slug, `/validaciones/${id}`)),
+};

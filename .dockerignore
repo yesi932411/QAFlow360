@@ -1,7 +1,27 @@
+# Dependencias y builds: se instalan/generan dentro de la imagen
 node_modules
 dist
+coverage
+.vite
+
+# Variables de entorno locales (se pasan desde el compose)
 .env
 .env.*
 !.env.example
+
+# Control de versiones y archivos que no necesita la imagen
+.git
+.gitignore
+.gitattributes
+README.md
 Dockerfile
 .dockerignore
+compose*.yaml
+compose*.yml
+docker-compose*.yml
+
+# Logs y SO
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

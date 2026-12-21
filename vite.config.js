@@ -7,14 +7,14 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       host: true,
-      port: 5173,
+      port: 3000,
       strictPort: true,
       // En Docker sobre Windows los eventos de archivo no cruzan el bind mount: se usa sondeo.
       watch: { usePolling: env.VITE_USE_POLLING === 'true' },
-      // Detrás del gateway Nginx (puerto 8080) el cliente HMR debe conectarse a ese puerto.
-      hmr: env.VITE_HMR_CLIENT_PORT ? { clientPort: Number(env.VITE_HMR_CLIENT_PORT) } : undefined,
-      // Sin gateway (npm run dev directo), /api se reenvía al backend.
-      proxy: { '/api': { target: env.VITE_PROXY_TARGET || 'http://localhost:3000', changeOrigin: true } },
+      // Entrando por http://localhost:3000, /api se reenvía a la API.
+      // En Docker: http://api:8000 (alias en la red qaflow360-net). Sin Docker: http://localhost:8000.
+      // Entrando por el gateway (http://localhost:8080), Nginx enruta /api y este proxy no interviene.
+      proxy: { '/api': { target: env.VITE_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true } },
     },
     build: { outDir: 'dist', sourcemap: false },
   };

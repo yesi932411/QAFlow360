@@ -1,40 +1,117 @@
 import { useState } from 'react';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+import { EMAIL_RE } from '../services/validation.js';
 
-// Formulario base del login (M01). La integración con /auth/login se implementa en el módulo de autenticación.
+const FEATURES = [
+  { icon: 'bi-shield-check', title: 'Auditor preventivo', text: 'Detecta historias sin criterios antes de probar.' },
+  { icon: 'bi-diagram-3', title: 'Trazabilidad completa', text: 'De la historia de usuario al defecto, en una sola matriz.' },
+  { icon: 'bi-speedometer2', title: 'Quality Gate', text: 'Cobertura, avance y éxito para decidir cada liberación.' },
+];
+
 export default function LoginPage() {
+  const { usuario, login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [form, setForm] = useState({ correo: '', password: '' });
+  const [verPassword, setVerPassword] = useState(false);
+  const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
 
-  const onSubmit = (e) => {
-    e.preventDefault();
-    if (!form.correo || !form.password) {
-      setError('Ingresa correo y contraseña.');
-      return;
-    }
-    setError('El inicio de sesión se habilitará con el módulo M01.');
+  if (usuario) return <Navigate to="/" replace />;
+
+  const validar = () => {
+    const e = {};
+    if (!form.correo.trim()) e.correo = 'Ingresa tu correo.';
+    else if (!EMAIL_RE.test(form.correo.trim())) e.correo = 'El correo no es válido.';
+    if (!form.password) e.password = 'Ingresa tu contraseña.';
+    return e;
   };
 
+  const onSubmit = async (ev) => {
+    ev.preventDefault();
+    setError('');
+    const e = validar();
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    setEnviando(true);
+    try {
+      await login(form.correo.trim(), form.password);
+      navigate(location.state?.from?.pathname || '/', { replace: true });
+    } catch (err) {
+      setError(err.status === 401 ? 'Correo o contraseña incorrectos.' : err.message);
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const set = (campo) => (ev) => setForm({ ...form, [campo]: ev.target.value });
+
   return (
-    <div className="row justify-content-center">
-      <div className="col-12 col-sm-10 col-md-6 col-lg-4">
-        <div className="card shadow-sm">
-          <div className="card-body p-4">
-            <h1 className="h4 mb-3 text-center">Iniciar sesión</h1>
-            <form onSubmit={onSubmit} noValidate>
-              <div className="mb-3">
-                <label htmlFor="correo" className="form-label">Correo</label>
-                <input id="correo" type="email" className="form-control" autoComplete="username" value={form.correo} onChange={(e) => setForm({ ...form, correo: e.target.value })} />
+    <div className="qf-auth row g-0">
+      <section className="qf-auth-hero col-lg-6 d-none d-lg-flex">
+        <div className="d-flex align-items-center gap-3 position-relative" style={{ zIndex: 1 }}>
+          <span className="qf-brand-mark" style={{ background: 'rgba(255,255,255,.2)', boxShadow: 'none' }}>QA</span>
+          <span className="fw-bold fs-5">QAFlow 360</span>
+        </div>
+        <div className="position-relative" style={{ zIndex: 1, maxWidth: 460 }}>
+          <h1 className="display-5 fw-bold mb-3">La calidad no solo se prueba, se anticipa.</h1>
+          <p className="fs-5 opacity-75 mb-5">Gestiona historias, casos, ejecuciones y defectos en un solo flujo verificable.</p>
+          <div className="d-grid gap-4">
+            {FEATURES.map((f) => (
+              <div className="qf-auth-feature" key={f.title}>
+                <i className={`bi ${f.icon}`} />
+                <div>
+                  <div className="fw-semibold">{f.title}</div>
+                  <div className="opacity-75 small">{f.text}</div>
+                </div>
               </div>
-              <div className="mb-3">
-                <label htmlFor="password" className="form-label">Contraseña</label>
-                <input id="password" type="password" className="form-control" autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-              </div>
-              {error && <div className="alert alert-warning py-2" role="alert">{error}</div>}
-              <button type="submit" className="btn btn-primary w-100">Entrar</button>
-            </form>
+            ))}
           </div>
         </div>
-      </div>
+        <div className="small opacity-50 position-relative" style={{ zIndex: 1 }}>Intelligent Quality &amp; Governance</div>
+      </section>
+
+      <section className="col-12 col-lg-6 d-flex align-items-center justify-content-center p-4 bg-white">
+        <div className="qf-auth-form qf-fade">
+          <div className="d-flex d-lg-none align-items-center gap-2 mb-4">
+            <span className="qf-brand-mark">QA</span>
+            <span className="fw-bold fs-5">QAFlow 360</span>
+          </div>
+          <h2 className="h3 mb-1">Bienvenido de nuevo 👋</h2>
+          <p className="text-body-secondary mb-4">Ingresa con tu cuenta para continuar.</p>
+          <form onSubmit={onSubmit} noValidate>
+            <div className="mb-3">
+              <label htmlFor="correo" className="form-label">Correo</label>
+              <div className="position-relative">
+                <input id="correo" type="email" placeholder="tu@correo.com" className={`form-control ps-5 ${errors.correo ? 'is-invalid' : ''}`} autoComplete="username" value={form.correo} onChange={set('correo')} />
+                <i className="bi bi-envelope position-absolute text-body-secondary" style={{ left: '1rem', top: '.7rem' }} />
+                {errors.correo && <div className="invalid-feedback">{errors.correo}</div>}
+              </div>
+            </div>
+            <div className="mb-4">
+              <label htmlFor="password" className="form-label">Contraseña</label>
+              <div className="position-relative">
+                <input id="password" type={verPassword ? 'text' : 'password'} placeholder="••••••••" className={`form-control ps-5 pe-5 ${errors.password ? 'is-invalid' : ''}`} autoComplete="current-password" value={form.password} onChange={set('password')} />
+                <i className="bi bi-lock position-absolute text-body-secondary" style={{ left: '1rem', top: '.7rem' }} />
+                <button type="button" className="btn btn-ghost btn-icon position-absolute" style={{ right: '.25rem', top: '.2rem' }} onClick={() => setVerPassword((v) => !v)} aria-label={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}>
+                  <i className={`bi ${verPassword ? 'bi-eye-slash' : 'bi-eye'}`} />
+                </button>
+                {errors.password && <div className="invalid-feedback">{errors.password}</div>}
+              </div>
+            </div>
+            {error && (
+              <div className="alert alert-danger d-flex align-items-center gap-2 py-2" role="alert">
+                <i className="bi bi-exclamation-circle-fill" />{error}
+              </div>
+            )}
+            <button type="submit" className="btn btn-primary w-100 py-2" disabled={enviando}>
+              {enviando ? <><span className="spinner-border spinner-border-sm me-2" />Ingresando…</> : <>Entrar <i className="bi bi-arrow-right ms-1" /></>}
+            </button>
+          </form>
+        </div>
+      </section>
     </div>
   );
 }
