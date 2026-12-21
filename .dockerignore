@@ -13,6 +13,7 @@ coverage
 .git
 .gitignore
 .gitattributes
+.github
 README.md
 Dockerfile
 .dockerignore

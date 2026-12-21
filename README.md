@@ -75,6 +75,28 @@ docker compose down              # apaga
 En la red compartida este servicio se publica con el alias `frontend`. Si cambias `package.json`, reconstruye con `docker compose up --build -V` para renovar `node_modules`.
 
 
+## Calidad de código y CI
+
+ESLint 10 (flat config, [eslint.config.js](eslint.config.js)): reglas recomendadas, React Hooks (incluye
+las del React Compiler) y React Refresh para Vite, más `eqeqeq`, `no-var`, `prefer-const` y sin
+variables sin usar. `eslint-plugin-react` aún no es compatible con ESLint 10; ESLint 10 ya reconoce las
+variables usadas en JSX.
+
+```bash
+docker compose exec web npm run lint        # revisar
+docker compose exec web npm run lint:fix    # corregir lo automático
+```
+
+[.github/workflows/ci.yml](.github/workflows/ci.yml) corre en cada push y pull request a `develop` y
+`main`:
+
+| Job | Qué hace |
+| --- | --- |
+| Lint y auditoría | `npm run lint` y `npm audit --omit=dev --audit-level=high` |
+| Build de producción | `npm run build` y guarda `dist/` como artefacto (7 días) |
+| Imagen de desarrollo | construye el Dockerfile para validarlo |
+
+
 ## Despliegue
 
 Amplify Hosting conectado a este repositorio: comando `npm run build`, salida `dist/`, y `VITE_API_URL` configurada en las variables del entorno de Amplify.
