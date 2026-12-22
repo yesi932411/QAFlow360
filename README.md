@@ -95,12 +95,12 @@ docker compose exec web npm run lint:fix    # corregir lo automático
 | Lint y auditoría | `npm run lint` y `npm audit --omit=dev --audit-level=high` |
 | Build de producción | `npm run build` y guarda `dist/` como artefacto (7 días) |
 | Imagen de desarrollo | construye el Dockerfile para validarlo |
-| Pruebas E2E (Playwright) | levanta front + API + DynamoDB en memoria, corre los 78 casos y guarda el reporte como artefacto (14 días) |
+| Pruebas E2E (Playwright) | levanta front + API + DynamoDB en memoria, corre los 79 casos y guarda el reporte como artefacto (14 días) |
 
 ## Pruebas E2E (Playwright)
 
-La carpeta [e2e/](e2e/) tiene la suite de extremo a extremo: 78 casos por módulo (seguridad, proyectos e
-HU, casos y ejecuciones, defectos, Excel, trazabilidad y Quality Gate, multi-proyecto y diseño adaptable),
+La carpeta [e2e/](e2e/) tiene la suite de extremo a extremo: 79 casos (seguridad, proyectos e
+HU, casos y ejecuciones, defectos, Excel, trazabilidad y Quality Gate, multi-proyecto, diseño adaptable y un flujo completo de una HU),
 mapeados a los requisitos de la propuesta. El plan, los resultados, los bugs corregidos y las mejoras
 propuestas están en [e2e/PLAN-DE-PRUEBAS.md](e2e/PLAN-DE-PRUEBAS.md).
 

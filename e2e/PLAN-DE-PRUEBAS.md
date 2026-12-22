@@ -16,6 +16,7 @@ CLOUD01 (despliegue en AWS) queda fuera de este plan hasta que exista el ambient
 | Corrida | Casos | Aprobados | Fallidos | Duración |
 | --- | --- | --- | --- | --- |
 | Final (dos corridas seguidas, 21-dic-2026) | 78 | 78 | 0 | 1,7 min c/u |
+| Con el flujo completo FLU-01 (21-dic-2026) | 79 | 79 | 0 | 1,9 min |
 
 Además: 80/80 pruebas de integración del backend (Jest + Supertest) y lint sin errores en ambos repos.
 
@@ -144,6 +145,36 @@ artefacto.
 | TEN-05 | El admin de plataforma no entra a los módulos de calidad: solo gestiona Miembros | ✅ |
 | TEN-06 | El admin de plataforma no puede ser miembro de un proyecto | ✅ |
 | TEN-07 | Agregar a alguien sin cuenta pide nombre y contraseña y la crea | ✅ (tras corregir B3) |
+
+### FLU · Flujo completo de una historia de usuario (RF03–RF05, RF07, RF08, AUT01, AUT03, AUT04)
+
+Una sola HU recorrida de punta a punta por la interfaz, con los roles reales (líder del proyecto y QA). La
+HU es sobre la propia gestión de defectos:
+
+> **HU · Registrar defecto desde una ejecución fallida** — Como analista QA quiero registrar un defecto desde
+> una ejecución fallida para darle seguimiento hasta su cierre.
+>
+> 1. Dado una ejecución fallida cuando el QA registra el defecto entonces queda abierto con la severidad y la
+>    prioridad elegidas.
+> 2. Dado un defecto resuelto cuando la reprueba del caso se aprueba entonces el defecto se cierra
+>    automáticamente.
+
+| Paso | Quién | Qué se verifica | Resultado |
+| --- | --- | --- | --- |
+| 1 | Líder | Escribe la HU (prioridad alta, versión v1.0); el auditor dice "cumple todas las reglas" | ✅ |
+| 2 | QA | Revisa la HU y la marca como revisada con un comentario | ✅ |
+| 3 | QA | La matriz muestra la HU como "Sin casos" | ✅ |
+| 4 | QA | Diseña un caso por criterio (CP-1 y CP-2) con sus pasos | ✅ |
+| 5 | QA | CP-1 se ejecuta y pasa | ✅ |
+| 6 | QA | CP-2 falla y desde la ejecución registra el defecto (severidad y prioridad altas) | ✅ |
+| 7 | QA | Quality Gate "Requiere revisión" por el defecto alto abierto; la matriz enlaza el defecto | ✅ |
+| 8 | Líder | Lleva el defecto a En progreso y luego a Resuelto, con comentarios en el historial | ✅ |
+| 9 | QA | Reprueba de CP-2 aprobada: el defecto se cierra solo | ✅ |
+| 10 | QA | Matriz con los dos casos aprobados, defecto cerrado y Quality Gate "Candidata a liberar" | ✅ |
+| 11 | Líder | El tablero muestra cobertura y éxito al 100 % y la versión candidata | ✅ |
+
+No encontró bugs. Al primer intento falló una aserción de la prueba, no de la aplicación: la matriz agrupa
+los casos de una HU en una celda que abarca varias filas.
 
 ### UI02 · Diseño adaptable
 
