@@ -1,6 +1,6 @@
 # QAFlow 360 · Pruebas E2E (Playwright) — entorno aislado y desechable
 #
-# Levanta su propia base de datos en memoria, la API del repo Backend y este frontend, y corre las
+# Levanta su propia base de datos en memoria, un S3 local (S3Mock), la API del repo Backend y este frontend, y corre las
 # pruebas en el navegador. No publica puertos ni toca los datos de desarrollo (tablas qaflow-e2e-).
 #
 #   docker compose -f e2e/compose.yaml run --rm --build e2e     corre todas las pruebas
@@ -20,6 +20,9 @@ x-api-env: &api-env
   AWS_ACCESS_KEY_ID: local
   AWS_SECRET_ACCESS_KEY: local
   TABLE_PREFIX: qaflow-e2e-
+  # Imágenes de evidencias y defectos: S3Mock sin volumen (se borra al apagar).
+  S3_ENDPOINT: http://s3:9090
+  S3_BUCKET: qaflow-e2e-imagenes
   CORS_ORIGINS: http://frontend:3000
   BCRYPT_ROUNDS: "4"
   # Las pruebas inician sesión muchas veces desde la misma IP.
@@ -44,12 +47,22 @@ services:
       timeout: 3s
       retries: 20
 
+  s3:
+    image: adobe/s3mock:5.2.3
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9090/ || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
   migrations:
     <<: *api-image
     command: ["npm", "run", "db:migrate"]
     environment: *api-env
     depends_on:
       db:
+        condition: service_healthy
+      s3:
         condition: service_healthy
     healthcheck:
       disable: true

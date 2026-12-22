@@ -28,7 +28,7 @@ export default function Layout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const actual = findNavItem(pathname, esAdmin);
-  const { ruta, activo } = useProyecto();
+  const { ruta, activo, puede } = useProyecto();
   // Ítems de tenant: relativos al proyecto activo (sin proyecto, llevan a /proyectos).
   const destino = (i) => (i.tenant ? ruta(i.to) : i.to);
 
@@ -48,7 +48,7 @@ export default function Layout() {
         <div className="offcanvas-body">
           <div className="d-none d-lg-block mb-2"><Brand /></div>
           <nav className="flex-grow-1">
-            {navPara(esAdmin).map((s) => (
+            {navPara(esAdmin, puede).map((s) => (
               <div key={s.label}>
                 <div className="qf-nav-label">{s.label}</div>
                 {s.items.map((i) => (
@@ -98,7 +98,7 @@ export default function Layout() {
                 </li>
                 <li><hr className="dropdown-divider" /></li>
                 <li className="px-2 py-1 small text-body-secondary">
-                  Rol: <span className="fw-semibold text-body">{esAdmin ? 'Administrador de plataforma' : activo?.miRol === 'admin_proyecto' ? `Admin de ${activo.nombre}` : 'QA'}</span>
+                  Rol: <span className="fw-semibold text-body">{esAdmin ? 'Administrador de plataforma' : activo ? `${activo.miRolNombre || activo.miRol} en ${activo.nombre}` : 'Sin proyecto'}</span>
                 </li>
                 <li><hr className="dropdown-divider" /></li>
                 <li>

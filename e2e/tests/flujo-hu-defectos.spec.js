@@ -10,7 +10,7 @@
 // la matriz queda completa y el Quality Gate dice "Candidata a liberar".
 import { expect, test } from '@playwright/test';
 import { escenario } from '../support/api.js';
-import { entrar, guardarModal, modal } from '../support/ui.js';
+import { entrar, guardarModal, modal, avisoOk } from '../support/ui.js';
 
 const HU = {
   titulo: 'Registrar defecto desde una ejecución fallida',
@@ -111,7 +111,7 @@ test.describe('FLU · Flujo completo de una HU', () => {
     await test.step('5 · el primer caso pasa', async () => {
       await abrirCaso(CASOS[0].titulo);
       await ejecutar('Aprobado', 'El defecto quedó abierto con severidad alta');
-      await expect(modal(page).getByRole('status')).toContainText('registrada como aprobado');
+      await expect(avisoOk(page)).toContainText('registrada como aprobado');
     });
 
     await test.step('6 · el segundo caso falla y el QA registra el defecto desde la ejecución (RF05)', async () => {
@@ -124,7 +124,7 @@ test.describe('FLU · Flujo completo de una HU', () => {
       await m.locator('#d-sev').selectOption('alta');
       await m.locator('#d-prio').selectOption('alta');
       await guardarModal(page, 'Registrar defecto');
-      const aviso = modal(page).getByRole('status');
+      const aviso = avisoOk(page);
       await expect(aviso).toContainText(/Defecto DEF-\d+ registrado/);
       defecto = (await aviso.textContent()).match(/DEF-\d+/)[0];
     });
@@ -151,14 +151,14 @@ test.describe('FLU · Flujo completo de una HU', () => {
       await expect(m.locator('.qf-pill', { hasText: 'En progreso' }).first()).toBeVisible();
       await m.getByRole('textbox', { name: 'Comentario del cambio' }).fill('Corregido, listo para reprueba');
       await estado('Resuelto').click();
-      await expect(m.getByText(/Al aprobarse una reprueba/)).toBeVisible();
+      await expect(m.getByText(/Pendiente de reprueba del caso/)).toBeVisible();
       await expect(m.locator('.qf-timeline li')).toHaveCount(3);
     });
 
     await test.step('9 · el QA hace la reprueba: aprobada, el defecto se cierra solo (RF05)', async () => {
       await abrirCaso(CASOS[1].titulo);
       await ejecutar('Aprobado', 'El defecto pasó a Cerrado');
-      await expect(modal(page).getByRole('status')).toContainText(`Se cerraron automáticamente: ${defecto}`);
+      await expect(avisoOk(page)).toContainText(`Se cerraron automáticamente: ${defecto}`);
       await entrar(page, e.qa.correo, `/t/${e.slug}/defectos`);
       await expect(page.getByRole('row', { name: new RegExp(defecto) })).toContainText('Cerrado');
     });

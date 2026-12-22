@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { useProyecto } from '../context/ProyectoContext.jsx';
+import { useCarga } from '../hooks.js';
+import { roles as rolesApi } from '../services/qaflow.service.js';
 import { EMAIL_RE, PASSWORD_HINT, PASSWORD_RE } from '../services/validation.js';
 
 const VACIO = { nombre: '', correo: '', password: '', rol: 'qa', proyectoId: '' };
 
 // Solo hay un administrador de plataforma (el de la seed): toda cuenta nueva es para un proyecto.
-const TIPOS = [
+// Además de los del sistema, se ofrecen los roles globales creados en Roles y permisos (RBAC).
+const SISTEMA = [
   { value: 'admin_proyecto', label: 'Administrador de proyecto', desc: 'Gestiona miembros, versiones y el trabajo de su proyecto', icon: 'bi-shield-lock', accent: '#6c5ce7' },
   { value: 'qa', label: 'QA', desc: 'Trabaja en las historias, casos y defectos del proyecto', icon: 'bi-person-check', accent: '#00c2a8' },
 ];
@@ -15,6 +18,10 @@ const TIPOS = [
 export default function UsuarioForm({ usuario, onSubmit, onCancel }) {
   const editando = Boolean(usuario);
   const { proyectos } = useProyecto();
+  const { data: globales } = useCarga(() => (editando ? Promise.resolve([]) : rolesApi.listGlobales()), [editando]);
+  const TIPOS = [...SISTEMA, ...(globales || []).filter((r) => !r.sistema).map((r) => ({
+    value: r.id, label: r.nombre, desc: r.descripcion || `${r.permisos.length} permisos`, icon: 'bi-person-badge', accent: '#8b5cf6',
+  }))];
   const [form, setForm] = useState(editando ? { nombre: usuario.nombre, password: '' } : VACIO);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
@@ -92,7 +99,7 @@ export default function UsuarioForm({ usuario, onSubmit, onCancel }) {
             {usuario.rol === 'admin' ? <span className="small text-body-secondary">Administrador de plataforma: gestiona todos los proyectos sin pertenecer a ninguno.</span>
               : usuario.proyectos?.length ? (
                 <div className="d-flex flex-wrap gap-1">
-                  {usuario.proyectos.map((p) => <span key={p.id} className="qf-chip">{p.nombre} · {p.rol === 'admin_proyecto' ? 'Admin' : 'QA'}</span>)}
+                  {usuario.proyectos.map((p) => <span key={p.id} className="qf-chip">{p.nombre} · {p.rol === 'admin_proyecto' ? 'Admin' : p.rolNombre || 'QA'}</span>)}
                 </div>
               ) : <span className="small text-body-secondary">Sin proyectos.</span>}
             <div className="form-text">El rol en cada proyecto se cambia en la pestaña Miembros del proyecto.</div>

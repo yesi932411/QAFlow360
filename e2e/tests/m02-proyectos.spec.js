@@ -1,7 +1,7 @@
 // M02 · Proyectos y requerimientos (RF02, RF03, API01, API03, API04, API05, API10, AUT01, UI01)
 import { expect, test } from '@playwright/test';
 import { ADMIN, crearCaso, crearHu, escenario, unico } from '../support/api.js';
-import { aceptarConfirm, entrar, guardarModal, modal } from '../support/ui.js';
+import { confirmar, entrar, guardarModal, modal, avisoOk } from '../support/ui.js';
 
 const abrirHistorias = async (page, e, correo = e.lider.correo) => {
   await entrar(page, correo, `/t/${e.slug}/proyecto`);
@@ -25,7 +25,7 @@ test.describe('M02 · Proyectos y requerimientos', () => {
     await modal(page).locator('#p-nombre').fill(nombre);
     await modal(page).locator('#p-desc').fill('Proyecto creado desde la interfaz');
     await guardarModal(page, 'Crear proyecto');
-    await expect(page.getByRole('status')).toContainText(`Proyecto ${nombre} creado en /t/portal-`);
+    await expect(avisoOk(page)).toContainText(`Proyecto ${nombre} creado en /t/portal-`);
     await expect(page.locator('.qf-project-card', { hasText: nombre })).toBeVisible();
   });
 
@@ -63,8 +63,8 @@ test.describe('M02 · Proyectos y requerimientos', () => {
   test('M02-05 · el admin elimina un proyecto vacío (API04)', async ({ page }) => {
     const e = await escenario({ version: false, qa: false });
     await entrar(page, ADMIN.correo, `/t/${e.slug}/proyecto`);
-    aceptarConfirm(page);
     await page.getByRole('button', { name: 'Eliminar' }).click();
+    await confirmar(page);
     await expect(page).toHaveURL(/\/proyectos$/);
     await expect(page.locator('.qf-project-card', { hasText: e.proyecto.nombre })).toHaveCount(0);
   });
@@ -73,8 +73,8 @@ test.describe('M02 · Proyectos y requerimientos', () => {
     const e = await escenario();
     await crearHu(e);
     await entrar(page, ADMIN.correo, `/t/${e.slug}/proyecto`);
-    aceptarConfirm(page);
     await page.getByRole('button', { name: 'Eliminar' }).click();
+    await confirmar(page);
     await expect(page.getByRole('alert')).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/t/${e.slug}/proyecto$`));
   });
@@ -88,7 +88,7 @@ test.describe('M02 · Proyectos y requerimientos', () => {
     await modal(page).locator('#v-estado').selectOption('en_pruebas');
     await modal(page).locator('#v-fecha').fill('2026-12-28');
     await guardarModal(page, 'Guardar');
-    await expect(page.getByRole('status')).toContainText('Versión v2.0 guardada');
+    await expect(avisoOk(page)).toContainText('Versión v2.0 guardada');
     const tarjeta = page.locator('.qf-card', { hasText: 'v2.0' });
     await expect(tarjeta).toContainText('En pruebas');
     await expect(tarjeta.getByRole('link', { name: /Quality Gate/ })).toBeVisible();
@@ -169,8 +169,8 @@ test.describe('M02 · Proyectos y requerimientos', () => {
     const hu = await crearHu(e);
     await crearCaso(e, hu.id);
     await abrirHistorias(page, e);
-    aceptarConfirm(page);
     await page.getByRole('button', { name: `Eliminar ${hu.codigo}` }).click();
+    await confirmar(page);
     await expect(page.getByRole('alert')).toBeVisible();
     await expect(page.getByRole('row', { name: new RegExp(hu.codigo) })).toBeVisible();
     await abrirHistorias(page, e, e.qa.correo);

@@ -32,8 +32,10 @@ const diaCorto = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('es-CO'
 
 export default function DashboardPage() {
   const { usuario } = useAuth();
-  const { activo, ruta, cargando: cargandoProyectos } = useProyecto();
-  const pid = activo?.slug;
+  const { activo, ruta, puede, cargando: cargandoProyectos } = useProyecto();
+  // RBAC: el tablero son indicadores (trazabilidad:ver); sin ese permiso no se piden.
+  const verTablero = puede('trazabilidad:ver');
+  const pid = verTablero ? activo?.slug : null;
   const { data: r, cargando } = useCarga(() => (pid ? api.resumen(pid) : Promise.resolve(null)), [pid]);
   const [versionSel, setVersionSel] = useState('');
   const [tabla, setTabla] = useState(false);
@@ -55,7 +57,13 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {cargandoProyectos ? <Spinner /> : !activo ? <SinProyecto /> : cargando || !r ? <Spinner /> : (
+      {cargandoProyectos ? <Spinner /> : !activo ? <SinProyecto /> : !verTablero ? (
+        <div className="qf-card">
+          <EmptyState icon="bi-person-badge" accent="#8b5cf6" title={`Tu rol: ${activo.miRolNombre || activo.miRol}`}>
+            Tu rol en este proyecto no incluye el tablero de indicadores. Usa el menú para entrar a los módulos a los que tienes acceso.
+          </EmptyState>
+        </div>
+      ) : cargando || !r ? <Spinner /> : (
         <>
           <div className="row g-3 mb-4">
             <div className="col-12 col-sm-6 col-xl-3"><Kpi label="Cobertura" value={pct(v?.indicadores.cobertura)} hint="HU con casos / HU en alcance" icon="bi-bullseye" accent="#6c5ce7" meta="Meta ≥ 90 %" /></div>

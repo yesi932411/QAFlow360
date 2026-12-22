@@ -53,6 +53,16 @@ export const ejecuciones = {
   create: (slug, data) => api.post(t(slug, '/ejecuciones'), data),
 };
 
+// Imágenes (S3): se suben una a una y se leen con la sesión (el bucket no es público).
+export const imagenes = {
+  subir: (slug, archivo, nombre) => {
+    const fd = new FormData();
+    fd.append('imagen', archivo, nombre || archivo.name || 'imagen.png');
+    return api.post(t(slug, '/imagenes'), fd);
+  },
+  blob: (slug, id) => api.get(t(slug, `/imagenes/${id}`), { blob: true }),
+};
+
 export const evidencias = {
   create: (slug, data) => api.post(t(slug, '/evidencias'), data),
   remove: (slug, id) => api.delete(t(slug, `/evidencias/${id}`)),
@@ -64,6 +74,7 @@ export const defectos = {
   create: (slug, data) => api.post(t(slug, '/defectos'), data),
   update: (slug, id, data) => api.patch(t(slug, `/defectos/${id}`), data),
   remove: (slug, id) => api.delete(t(slug, `/defectos/${id}`)),
+  reprueba: (slug, id, data) => api.post(t(slug, `/defectos/${id}/reprueba`), data),
 };
 
 const archivos = (a, b, campos = {}) => {
@@ -85,4 +96,21 @@ export const validaciones = {
 // Tablero del administrador de plataforma: cifras agregadas de todos los proyectos.
 export const plataforma = {
   resumen: () => api.get('/plataforma/resumen'),
+};
+
+// RBAC (ADR-006 del backend). Catálogo de permisos sincronizado desde los endpoints.
+export const permisos = {
+  catalogo: () => api.get('/permisos'),
+};
+
+// Roles del sistema y globales (admin de plataforma) y roles de cada proyecto (/t/{slug}/roles).
+export const roles = {
+  listGlobales: () => api.get('/roles'),
+  createGlobal: (data) => api.post('/roles', data),
+  updateGlobal: (id, data) => api.patch(`/roles/${encodeURIComponent(id)}`, data),
+  removeGlobal: (id) => api.delete(`/roles/${encodeURIComponent(id)}`),
+  list: (slug) => api.get(t(slug, '/roles')),
+  create: (slug, data) => api.post(t(slug, '/roles'), data),
+  update: (slug, id, data) => api.patch(t(slug, `/roles/${encodeURIComponent(id)}`), data),
+  remove: (slug, id) => api.delete(t(slug, `/roles/${encodeURIComponent(id)}`)),
 };

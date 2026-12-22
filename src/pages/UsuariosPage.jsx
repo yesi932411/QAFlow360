@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import UsuarioForm from '../components/UsuarioForm.jsx';
 import { Avatar, EmptyState, PageHeader, Pill, Spinner } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useAvisos } from '../context/AvisosContext.jsx';
 import { createUsuario, listUsuarios, updateUsuario } from '../services/usuarios.service.js';
 
 const ROL_PROYECTO = {
@@ -16,7 +17,7 @@ export default function UsuariosPage() {
   const [cursor, setCursor] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
-  const [aviso, setAviso] = useState('');
+  const { exito, confirmar } = useAvisos();
   const [busqueda, setBusqueda] = useState('');
   const [resultados, setResultados] = useState(null); // búsqueda en el servidor; null = sin búsqueda
   const ultimaBusqueda = useRef(0);
@@ -74,26 +75,27 @@ export default function UsuariosPage() {
     if (formulario === 'nuevo') {
       const u = await createUsuario(data);
       setItems((prev) => [u, ...prev]);
-      setAviso(`Usuario ${u.correo} creado.`);
+      exito(`Usuario ${u.correo} creado.`);
     } else {
       reemplazar(await updateUsuario(formulario.id, data));
-      setAviso('Cambios guardados.');
+      exito(`Cambios guardados en ${formulario.correo}.`);
     }
     setFormulario(null);
   };
 
   const alternarActivo = async (u) => {
-    setAviso('');
+    // Desactivar deja a la persona sin acceso: se confirma. Activar no.
+    if (u.activo && !await confirmar({ titulo: 'Desactivar cuenta', mensaje: `¿Desactivar la cuenta de ${u.nombre} (${u.correo})? No podrá iniciar sesión hasta que la actives de nuevo.`, confirmar: 'Desactivar' })) return;
     setError('');
     try {
       reemplazar(await updateUsuario(u.id, { activo: !u.activo }));
-      setAviso(`Cuenta ${u.activo ? 'desactivada' : 'activada'}: ${u.correo}.`);
+      exito(`Cuenta ${u.activo ? 'desactivada' : 'activada'}: ${u.correo}.`);
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const abrir = (f) => { setAviso(''); setFormulario(f); };
+  const abrir = (f) => setFormulario(f);
 
   return (
     <>
@@ -128,7 +130,6 @@ export default function UsuariosPage() {
       {formulario && (
         <UsuarioForm key={formulario === 'nuevo' ? 'nuevo' : formulario.id} usuario={formulario === 'nuevo' ? null : formulario} onSubmit={guardar} onCancel={() => setFormulario(null)} />
       )}
-      {aviso && <div className="alert alert-success d-flex align-items-center gap-2 py-2" role="status"><i aria-hidden="true" className="bi bi-check-circle-fill" />{aviso}</div>}
       {error && <div className="alert alert-danger d-flex align-items-center gap-2 py-2" role="alert"><i aria-hidden="true" className="bi bi-exclamation-circle-fill" />{error}</div>}
 
       <div className="qf-card overflow-hidden">
@@ -159,7 +160,7 @@ export default function UsuariosPage() {
                     {u.rol === 'admin' ? <Pill accent="#fd79a8">Administrador de plataforma</Pill>
                       : u.proyectos?.length ? (
                         <div className="d-flex flex-wrap gap-1">
-                          {u.proyectos.map((p) => <Pill key={p.id} accent={ROL_PROYECTO[p.rol]?.accent}>{p.nombre} · {ROL_PROYECTO[p.rol]?.label}</Pill>)}
+                          {u.proyectos.map((p) => <Pill key={p.id} accent={ROL_PROYECTO[p.rol]?.accent || '#8b5cf6'}>{p.nombre} · {ROL_PROYECTO[p.rol]?.label || p.rolNombre}</Pill>)}
                         </div>
                       ) : <span className="small text-body-secondary">Sin proyectos</span>}
                   </td>

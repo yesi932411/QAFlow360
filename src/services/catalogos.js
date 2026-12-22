@@ -9,6 +9,9 @@ export const RESULTADOS = {
   bloqueado: { label: 'Bloqueado', accent: STATUS.warning, icon: 'bi-slash-circle-fill' },
 };
 
+// Caso con la última ejecución fallida y sus defectos ya resueltos: falta la reprueba.
+export const PENDIENTE_REPRUEBA = { label: 'Pendiente de reprueba', accent: '#a55eea', icon: 'bi-hourglass-split' };
+
 export const SEVERIDADES = {
   critica: { label: 'Crítica', accent: STATUS.critical, icon: 'bi-exclamation-octagon-fill' },
   alta: { label: 'Alta', accent: STATUS.serious, icon: 'bi-exclamation-triangle-fill' },
@@ -50,6 +53,9 @@ export const ROLES_PROYECTO = {
   admin: { label: 'Admin de plataforma', accent: '#fd79a8', icon: 'bi-stars' },
 };
 
+// Etiqueta de cualquier rol de proyecto: los del sistema tienen la suya; los creados, su nombre.
+export const rolTag = (id, nombre) => ROLES_PROYECTO[id] || { label: nombre || 'Rol personalizado', accent: '#8b5cf6', icon: 'bi-person-badge-fill' };
+
 export const QUALITY_GATE = {
   candidata: { label: 'Candidata a liberar', accent: STATUS.good, icon: 'bi-patch-check-fill', bg: '#e9f8ec' },
   requiere_revision: { label: 'Requiere revisión', accent: STATUS.warning, icon: 'bi-exclamation-triangle-fill', bg: '#fff8e6' },
@@ -64,3 +70,6 @@ export const fecha = (iso, conHora = false) => (iso ? new Date(iso).toLocaleStri
 }) : '—');
 
 export const pct = (v) => (v === null || v === undefined ? 'N/A' : `${v} %`);
+
+// Total de permisos del catálogo del RBAC (agrupado por módulo, como lo entrega GET /permisos).
+export const totalPermisos = (catalogo) => (catalogo || []).reduce((n, m) => n + m.permisos.length, 0);

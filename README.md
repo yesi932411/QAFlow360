@@ -33,6 +33,20 @@ src/
 public/           archivos estáticos
 ```
 
+## Roles y permisos (RBAC)
+
+Cada miembro de un proyecto tiene un rol, y cada rol, permisos `modulo:accion` que el backend
+sincroniza desde sus endpoints (ADR-006 del backend). El front los recibe con el proyecto
+(`misPermisos`) y con ellos arma el menú, las pestañas y los botones (`puede()` en
+[ProyectoContext.jsx](src/context/ProyectoContext.jsx)). Si alguien entra por URL a un módulo sin
+permiso, ve un aviso. El backend siempre vuelve a validar (403).
+
+- **Roles y permisos** (`/roles`, admin de plataforma): roles del sistema (Admin del proyecto, fijo;
+  QA, con permisos editables) y roles globales, con casillas por módulo.
+- **Proyecto → Roles**: roles propios del proyecto, para quien tenga `roles:gestionar`. Solo se
+  pueden marcar los permisos que uno mismo tiene (tope).
+- **Proyecto → Miembros**: el rol de cada miembro, entre los que quien gestiona puede asignar.
+
 ## Puesta en marcha
 
 1. Copiar `.env.example` a `.env`.
@@ -95,12 +109,12 @@ docker compose exec web npm run lint:fix    # corregir lo automático
 | Lint y auditoría | `npm run lint` y `npm audit --omit=dev --audit-level=high` |
 | Build de producción | `npm run build` y guarda `dist/` como artefacto (7 días) |
 | Imagen de desarrollo | construye el Dockerfile para validarlo |
-| Pruebas E2E (Playwright) | levanta front + API + DynamoDB en memoria, corre los 79 casos y guarda el reporte como artefacto (14 días) |
+| Pruebas E2E (Playwright) | levanta front + API + DynamoDB en memoria + S3Mock, corre los 95 casos y guarda el reporte como artefacto (14 días) |
 
 ## Pruebas E2E (Playwright)
 
-La carpeta [e2e/](e2e/) tiene la suite de extremo a extremo: 79 casos (seguridad, proyectos e
-HU, casos y ejecuciones, defectos, Excel, trazabilidad y Quality Gate, multi-proyecto, diseño adaptable y un flujo completo de una HU),
+La carpeta [e2e/](e2e/) tiene la suite de extremo a extremo: 95 casos (seguridad, proyectos e
+HU, casos y ejecuciones, defectos, Excel, trazabilidad y Quality Gate, multi-proyecto, roles y permisos (RBAC), imágenes, reprueba y mensajes, diseño adaptable y un flujo completo de una HU),
 mapeados a los requisitos de la propuesta. El plan, los resultados, los bugs corregidos y las mejoras
 propuestas están en [e2e/PLAN-DE-PRUEBAS.md](e2e/PLAN-DE-PRUEBAS.md).
 

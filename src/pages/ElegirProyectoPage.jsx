@@ -2,7 +2,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { EmptyState, Spinner, Tag } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useProyecto } from '../context/ProyectoContext.jsx';
-import { ROLES_PROYECTO, fecha } from '../services/catalogos.js';
+import { fecha, rolTag } from '../services/catalogos.js';
 
 const ACENTOS = ['#6c5ce7', '#4facfe', '#00c2a8', '#ff5c7a', '#ffb020', '#a55eea'];
 
@@ -44,7 +44,7 @@ export default function ElegirProyectoPage() {
                 </div>
                 <p className="small text-body-secondary mb-3" style={{ minHeight: '2.5em' }}>{p.descripcion || 'Sin descripción'}</p>
                 <div className="d-flex justify-content-between align-items-center">
-                  <Tag item={ROLES_PROYECTO[p.miRol]} />
+                  <Tag item={rolTag(p.miRol, p.miRolNombre)} />
                   <span className="small fw-semibold" style={{ color: ACENTOS[i % ACENTOS.length] }}>Entrar <i aria-hidden="true" className="bi bi-arrow-right" /></span>
                 </div>
               </Link>

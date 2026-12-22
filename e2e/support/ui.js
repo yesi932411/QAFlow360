@@ -38,5 +38,13 @@ export async function sinDesborde(page) {
   expect(doc, `ancho de la página ${doc}px > ventana ${vista}px`).toBeLessThanOrEqual(vista + 1);
 }
 
-// Acepta los window.confirm() de borrados.
-export const aceptarConfirm = (page) => page.once('dialog', (d) => d.accept());
+// Diálogo de confirmación propio (borrados y acciones que no se deshacen): confirmar o cancelar.
+export const dialogo = (page) => page.locator('.modal.d-block').filter({ has: page.locator('.qf-confirmar') });
+export async function confirmar(page) {
+  await dialogo(page).locator('.qf-confirmar').click();
+  await expect(dialogo(page)).toHaveCount(0);
+}
+export async function cancelarConfirmacion(page) {
+  await dialogo(page).getByRole('button', { name: 'Cancelar' }).click();
+  await expect(dialogo(page)).toHaveCount(0);
+}

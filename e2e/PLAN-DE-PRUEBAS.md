@@ -1,7 +1,7 @@
 # QAFlow 360 · Plan y resultados de pruebas E2E
 
 Pruebas de extremo a extremo con **Playwright 1.66** (Chromium) sobre el stack completo: front (Vite),
-API (Express) y DynamoDB Local en memoria, todo en contenedores. Cada escenario crea su propio proyecto
+API (Express), DynamoDB Local en memoria y S3Mock (imágenes), todo en contenedores. Cada escenario crea su propio proyecto
 y sus cuentas (correos `*@e2e.qaflow360.test`), así que los casos son independientes y corren en
 paralelo. Las tablas usan el prefijo `qaflow-e2e-` y se borran al apagar el stack: **no se toca la base
 de desarrollo**.
@@ -17,8 +17,10 @@ CLOUD01 (despliegue en AWS) queda fuera de este plan hasta que exista el ambient
 | --- | --- | --- | --- | --- |
 | Final (dos corridas seguidas, 21-dic-2026) | 78 | 78 | 0 | 1,7 min c/u |
 | Con el flujo completo FLU-01 (21-dic-2026) | 79 | 79 | 0 | 1,9 min |
+| Con RBAC M07 (dos corridas seguidas, 21-dic-2026) | 88 | 88 | 0 | 2,1 min c/u |
+| Con las mejoras M08 (dos corridas seguidas, 21-dic-2026) | 95 | 95 | 0 | 2,6 min c/u |
 
-Además: 80/80 pruebas de integración del backend (Jest + Supertest) y lint sin errores en ambos repos.
+Además: 101/101 pruebas de integración del backend (Jest + Supertest) y lint sin errores en ambos repos.
 
 ## Cómo se ejecuta
 
@@ -142,9 +144,56 @@ artefacto.
 | TEN-02 | Sin proyectos se muestra un aviso en lugar de la lista | ✅ |
 | TEN-03 | El selector de la barra cambia de proyecto conservando el módulo | ✅ |
 | TEN-04 | La URL de un proyecto ajeno muestra un aviso y no sus datos | ✅ |
-| TEN-05 | El admin de plataforma no entra a los módulos de calidad: solo gestiona Miembros | ✅ |
+| TEN-05 | El admin de plataforma no entra a los módulos de calidad: solo gestiona Miembros y Roles | ✅ |
 | TEN-06 | El admin de plataforma no puede ser miembro de un proyecto | ✅ |
 | TEN-07 | Agregar a alguien sin cuenta pide nombre y contraseña y la crea | ✅ (tras corregir B3) |
+
+### M07 · Roles y permisos (RBAC)
+
+Roles configurables por proyecto con permisos `modulo:accion` que el backend sincroniza desde sus
+endpoints al levantar Docker (ADR-006 del backend).
+
+| ID | Caso | Resultado |
+| --- | --- | --- |
+| RBAC-01 | El admin de plataforma ve el catálogo sincronizado: Admin del proyecto fijo, con todos los permisos y sus endpoints | ✅ |
+| RBAC-02 | Crear un rol global con casillas y usarlo como tipo de cuenta al crear un usuario | ✅ |
+| RBAC-03 | Un rol con pocos permisos solo ve sus módulos y sus acciones (cambia el estado del defecto, no la severidad) | ✅ |
+| RBAC-04 | Entrar por URL a un módulo sin permiso muestra un aviso y la API responde 403 | ✅ |
+| RBAC-05 | El líder crea un rol propio del proyecto, lo asigna en Miembros y no existe en otro proyecto | ✅ |
+| RBAC-06 | Tope: quien gestiona por delegación no otorga permisos que no tiene ni toca al líder | ✅ |
+| RBAC-07 | Un rol en uso no se elimina (409); uno sin uso sí | ✅ |
+| RBAC-08 | El QA no ve Roles ni gestiona miembros; los roles del sistema no se editan desde el proyecto | ✅ |
+| RBAC-09 | Al editar los permisos del rol QA, un QA puede crear versiones en cualquier proyecto | ✅ |
+
+La sincronización la cubren además las pruebas de integración del backend: no hay endpoints del
+tenant sin permiso declarado, un permiso que desaparece se borra de los roles y una segunda corrida
+no cambia nada.
+
+### M08 · Mejoras de uso (imágenes, reprueba, mensajes y validación)
+
+Mejoras pedidas tras probar la app a mano:
+- mensajes de éxito en cada acción, validación por campo antes de enviar y confirmación propia antes
+  de eliminar o cerrar;
+- pegar capturas en las evidencias y en el defecto;
+- cierre automático del defecto desde una reprueba;
+- estado "Pendiente de reprueba" del caso.
+
+| ID | Caso | Resultado |
+| --- | --- | --- |
+| M08-01 | Pegar una captura (Ctrl+V) al ejecutar un caso fallido. El texto del campo se conserva, la captura pasa sola al formulario del defecto, se pega otra y ambas se ven en el defecto y en el visor | ✅ |
+| M08-02 | Agregar una captura a una ejecución ya registrada ("Elegir imagen"). Un archivo que no es imagen se rechaza con su mensaje | ✅ |
+| M08-03 | Al resolver el defecto, el caso muestra "Pendiente de reprueba" en la lista, en las cifras y en el detalle; la ejecución fallida no cambia | ✅ |
+| M08-04 | Reprueba desde el defecto. Sin resultado, la validación la pide; fallida reabre el defecto con una nota; aprobada (con captura) lo cierra y el caso queda aprobado | ✅ |
+| M08-05 | La validación del navegador marca el campo, no envía nada al servidor y quita el mensaje al corregirlo | ✅ |
+| M08-06 | Eliminar pide confirmación en un diálogo propio: cancelar no borra, confirmar sí, con mensaje de éxito | ✅ |
+| M08-07 | Cerrar un defecto a mano pide confirmación y muestra el mensaje de éxito | ✅ |
+
+Las pruebas de integración del backend cubren además lo siguiente:
+- la firma real del archivo: un `.png` falso se rechaza;
+- una imagen de otro proyecto o un id inválido se rechaza;
+- al borrar una evidencia de imagen se borra el archivo de S3;
+- la reprueba solo se permite sobre un defecto resuelto (409);
+- `pendienteReprueba` en cada estado del defecto.
 
 ### FLU · Flujo completo de una historia de usuario (RF03–RF05, RF07, RF08, AUT01, AUT03, AUT04)
 
@@ -195,6 +244,8 @@ que ninguna se desborde horizontalmente. Las capturas quedan como artefacto de C
 | B2 | La búsqueda de Usuarios solo filtraba las páginas ya cargadas (20 cuentas por página) | Revisión pantalla a pantalla | La API acepta `GET /usuarios?q=` (nombre o correo) y la pantalla busca en el servidor con retardo de 300 ms |
 | B3 | En Miembros, cualquier error (403, 409…) activaba "crear cuenta" | Revisión pantalla a pantalla; cubierto por TEN-07 | Solo se ofrece crear la cuenta ante un 400 que pide `nombre` o `password`, con un aviso informativo propio |
 | B4 | No se podía quitar la prioridad de una HU ni la fecha objetivo de una versión: el campo vacío no se enviaba | M02-13 | El front envía `null` al vaciar el campo; la API acepta `null` y elimina el atributo |
+| B5 | "El cierre automático no cierra el defecto" | Prueba manual (proyecto-2) | No era un error del cierre: el defecto estaba resuelto, pero nadie había registrado la reprueba (el caso solo tenía la ejecución fallida) y nada en la pantalla lo indicaba. Ahora el defecto resuelto tiene el botón "Registrar reprueba" y el caso muestra "Pendiente de reprueba" (M08-03, M08-04) |
+| B6 | Al resolver el defecto, el caso seguía viéndose solo como "Fallido" | Prueba manual | El caso muestra "Pendiente de reprueba" junto a la ejecución fallida, que se conserva como historial (RF04) |
 
 ## Mejoras hechas
 
@@ -203,6 +254,9 @@ que ninguna se desborde horizontalmente. Las capturas quedan como artefacto de C
 | M1 | Accesibilidad: los 89 íconos decorativos llevan `aria-hidden="true"` (los lectores de pantalla ya no leen el glifo) y el ícono "Revisada por QA" tiene `role="img"` y nombre accesible |
 | M2 | Cuando la sesión vence, el login lo explica ("Tu sesión expiró. Vuelve a ingresar para continuar.") en vez de aparecer sin contexto |
 | M3 | Vite acepta hosts adicionales por `VITE_ALLOWED_HOSTS`, lo que permite correr el front dentro de la red de pruebas |
+| M4 | RBAC: roles configurables por proyecto con permisos sincronizados desde los endpoints (antes, solo admin del proyecto y QA fijos) |
+| M5 | Capturas pegadas (Ctrl+V), arrastradas o adjuntas en la ejecución, en las evidencias, en el defecto y en la reprueba, guardadas en S3 (S3Mock en local) |
+| M6 | Mensajes de éxito en todas las acciones; validación por campo en el navegador con los mismos límites que la API; confirmación propia (no la del navegador) antes de eliminar, quitar miembros, desactivar cuentas o cerrar o rechazar defectos |
 
 ## Mejoras propuestas (no implementadas)
 

@@ -1,31 +1,134 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Galeria, ZonaImagenes } from '../components/Imagenes.jsx';
 import { Alert, EmptyState, Field, Modal, PageHeader, SinProyecto, Spinner, Stat, Tag } from '../components/ui.jsx';
+import { useAvisos } from '../context/AvisosContext.jsx';
 import { useProyecto } from '../context/ProyectoContext.jsx';
-import { useCarga, useEnvio } from '../hooks.js';
-import { ESTADOS_DEFECTO, PRIORIDADES, SEVERIDADES, TRANSICIONES_DEFECTO, fecha, opciones } from '../services/catalogos.js';
+import { useCarga, useEnvio, useImagenesPegadas } from '../hooks.js';
+import { ESTADOS_DEFECTO, PRIORIDADES, RESULTADOS, SEVERIDADES, TRANSICIONES_DEFECTO, fecha, opciones } from '../services/catalogos.js';
+import { reglas, validar } from '../services/validation.js';
+
+// Pasar a cerrado o rechazado no se hace a la ligera: se confirma.
+const CONFIRMAR_ESTADO = {
+  cerrado: 'El defecto quedará cerrado sin una reprueba registrada. ¿Continuar?',
+  rechazado: 'El defecto quedará descartado (no es un error real o no se corregirá). ¿Continuar?',
+};
+
+// Reprueba del caso desde el defecto resuelto: aprobada lo cierra, fallida lo reabre.
+function RepruebaForm({ defecto, onClose, onHecha }) {
+  const { slug, versiones } = useProyecto();
+  const [form, setForm] = useState({
+    versionId: versiones.find((v) => v.estado === 'en_pruebas')?.id || defecto.versionId || versiones[0]?.id || '',
+    resultado: '', observaciones: '', evidencia: '',
+  });
+  const imagenes = useImagenesPegadas();
+  const { errores, error, enviando, enviar, revisar, limpiar } = useEnvio();
+  const set = (k) => (e) => { limpiar(k); setForm({ ...form, [k]: e.target.value }); };
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!revisar(validar(form, {
+      versionId: [reglas.requerido('Elige la versión en la que repruebas.')],
+      resultado: [reglas.requerido('Indica si la reprueba fue aprobada o fallida.')],
+      observaciones: [reglas.largo(1, 2000)],
+      evidencia: [reglas.largo(1, 5000)],
+    }))) return;
+    const res = await enviar(() => api.reprueba(slug, defecto.id, {
+      versionId: form.versionId, resultado: form.resultado,
+      ...(form.observaciones.trim() ? { observaciones: form.observaciones.trim() } : {}),
+      ...(form.evidencia.trim() ? { evidencia: form.evidencia.trim() } : {}),
+      ...(imagenes.ids.length ? { imagenes: imagenes.ids } : {}),
+    }));
+    if (res) onHecha(res);
+  };
+  return (
+    <Modal title={`Reprueba de ${defecto.caso?.codigo || 'caso'} · ${defecto.codigo}`} icon="bi-arrow-repeat" accent="#00c2a8" onClose={onClose}
+      footer={<><button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button><button type="submit" form="f-rep" className="btn btn-primary" disabled={enviando || imagenes.subiendo}>{imagenes.subiendo ? 'Subiendo imágenes…' : 'Registrar reprueba'}</button></>}>
+      <form id="f-rep" onSubmit={submit} onPaste={imagenes.onPaste} noValidate className="d-grid gap-3">
+        <Alert tipo="danger">{error}</Alert>
+        <p className="small text-body-secondary mb-0">Se registra una ejecución nueva del caso. <b>Aprobada</b> cierra el defecto; <b>fallida</b> lo reabre.</p>
+        <Field id="r-ver" label="Versión" error={errores.versionId}>
+          <select id="r-ver" className={`form-select ${errores.versionId ? 'is-invalid' : ''}`} value={form.versionId} onChange={set('versionId')}>
+            {versiones.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+          </select>
+        </Field>
+        <div>
+          <span className="form-label d-block">Resultado de la reprueba</span>
+          <div className="row g-2" role="group" aria-label="Resultado de la reprueba">
+            {['aprobado', 'fallido'].map((r) => (
+              <div className="col-6" key={r}>
+                <button type="button" onClick={() => { limpiar('resultado'); setForm({ ...form, resultado: r }); }} aria-pressed={form.resultado === r}
+                  className={`btn w-100 d-flex flex-column align-items-center py-2 ${form.resultado === r ? 'btn-primary' : 'btn-soft'} ${errores.resultado ? 'border-danger' : ''}`}>
+                  <i aria-hidden="true" className={`bi ${RESULTADOS[r].icon} fs-4`} style={form.resultado === r ? undefined : { color: RESULTADOS[r].accent }} />
+                  <span className="small">{r === 'aprobado' ? 'Aprobada' : 'Fallida'}</span>
+                </button>
+              </div>
+            ))}
+          </div>
+          {errores.resultado && <div className="invalid-feedback d-block">{errores.resultado}</div>}
+        </div>
+        <Field id="r-obs" label="Observaciones" error={errores.observaciones}>
+          <textarea id="r-obs" rows="2" className={`form-control ${errores.observaciones ? 'is-invalid' : ''}`} value={form.observaciones} onChange={set('observaciones')} />
+        </Field>
+        <Field id="r-evi" label="Evidencia" error={errores.evidencia} hint="Lo observado. Puedes pegar capturas (Ctrl+V).">
+          <textarea id="r-evi" rows="2" className={`form-control ${errores.evidencia ? 'is-invalid' : ''}`} value={form.evidencia} onChange={set('evidencia')} />
+        </Field>
+        <ZonaImagenes id="r-img" imagenes={imagenes} label="Capturas de la reprueba" />
+      </form>
+    </Modal>
+  );
+}
 import { defectos as api } from '../services/qaflow.service.js';
 
-function DefectoDetalle({ id, puedeAdministrar, onClose, onCambio }) {
-  const { slug } = useProyecto();
+function DefectoDetalle({ id, onClose, onCambio }) {
+  const { slug, puede } = useProyecto();
+  const { exito, confirmar } = useAvisos();
+  const cambiaEstado = puede('defectos:cambiar_estado');
+  const comenta = puede('defectos:comentar');
+  const edita = puede('defectos:editar');
   const { data: d, setData, cargando } = useCarga(() => api.get(slug, id), [slug, id]);
   const [comentario, setComentario] = useState('');
   const [editar, setEditar] = useState(null);
-  const { error, enviando, enviar } = useEnvio();
+  const [reprueba, setReprueba] = useState(false);
+  const { errores, error, enviando, enviar, revisar } = useEnvio();
 
-  const guardar = async (cambios) => {
+  const guardar = async (cambios, mensaje) => {
     const res = await enviar(() => api.update(slug, id, cambios));
-    if (res) { setData({ ...d, ...res }); setComentario(''); setEditar(null); onCambio(); }
+    if (res) { setData({ ...d, ...res }); setComentario(''); setEditar(null); exito(mensaje); onCambio(); }
+    return res;
+  };
+  // Capturas agregadas después de registrar el defecto (requiere editar).
+  const nuevas = useImagenesPegadas({
+    onSubida: async (img) => { await guardar({ imagenes: [...(d.imagenes || []), img.id] }, `Imagen agregada a ${d.codigo}.`); },
+  });
+  const quitarImagen = async (imgId) => {
+    if (!await confirmar({ titulo: 'Quitar imagen', mensaje: `¿Quitar esta imagen de ${d.codigo}?`, confirmar: 'Quitar' })) return;
+    await guardar({ imagenes: (d.imagenes || []).filter((x) => x !== imgId) }, 'Imagen quitada del defecto.');
+  };
+  const cambiarEstado = async (e) => {
+    if (CONFIRMAR_ESTADO[e] && !await confirmar({ titulo: `Pasar ${d.codigo} a ${ESTADOS_DEFECTO[e].label.toLowerCase()}`, mensaje: CONFIRMAR_ESTADO[e], confirmar: ESTADOS_DEFECTO[e].label })) return;
+    await guardar({ estado: e, ...(comentario.trim() ? { comentario: comentario.trim() } : {}) }, `${d.codigo} pasó a ${ESTADOS_DEFECTO[e].label.toLowerCase()}.`);
+  };
+  const comentar = async () => {
+    if (!revisar(validar({ comentario }, { comentario: [reglas.requerido('Escribe el comentario.'), reglas.largo(1, 500)] }))) return;
+    await guardar({ comentario: comentario.trim() }, 'Comentario agregado.');
   };
   const eliminar = async () => {
-    if (!window.confirm(`¿Eliminar ${d.codigo}?`)) return;
+    if (!await confirmar({ titulo: `Eliminar ${d.codigo}`, mensaje: `¿Eliminar el defecto "${d.titulo}" y su historial? No se puede deshacer.`, confirmar: 'Eliminar' })) return;
     const ok = await enviar(() => api.remove(slug, id).then(() => true));
-    if (ok) { onCambio(); onClose(); }
+    if (ok) { exito(`${d.codigo} eliminado.`); onCambio(); onClose(); }
+  };
+  const repruebaHecha = ({ ejecucion, defecto }) => {
+    setReprueba(false);
+    setData(defecto);
+    exito(ejecucion.resultado === 'aprobado'
+      ? `Reprueba ${ejecucion.codigo} aprobada: ${defecto.codigo} quedó cerrado.`
+      : `Reprueba ${ejecucion.codigo} fallida: ${defecto.codigo} se reabrió.`);
+    onCambio();
   };
 
   return (
     <Modal title={d ? `${d.codigo} · ${d.titulo}` : 'Defecto'} icon="bi-bug-fill" accent="#ff5c7a" size="modal-lg" onClose={onClose}
-      footer={d && puedeAdministrar && <button type="button" className="btn btn-ghost text-danger me-auto" onClick={eliminar}><i aria-hidden="true" className="bi bi-trash me-1" />Eliminar</button>}>
+      footer={d && puede('defectos:eliminar') && <button type="button" className="btn btn-ghost text-danger me-auto" onClick={eliminar}><i aria-hidden="true" className="bi bi-trash me-1" />Eliminar</button>}>
       {cargando || !d ? <Spinner /> : (
         <div className="row g-4">
           <div className="col-12 col-md-7">
@@ -35,21 +138,37 @@ function DefectoDetalle({ id, puedeAdministrar, onClose, onCambio }) {
               <span className="qf-pill" style={{ '--accent': PRIORIDADES[d.prioridad].accent }}>Prioridad {PRIORIDADES[d.prioridad].label.toLowerCase()}</span>
             </div>
             <p>{d.descripcion || <span className="text-body-secondary fst-italic">Sin descripción</span>}</p>
+            {(d.imagenes?.length > 0 || edita) && (
+              <div className="mb-3">
+                <div className="small text-body-secondary mb-1"><i aria-hidden="true" className="bi bi-image me-1" />Capturas ({d.imagenes?.length || 0})</div>
+                <Galeria ids={d.imagenes || []} onQuitar={edita ? quitarImagen : undefined} />
+                {edita && <div className="mt-2"><ZonaImagenes id="dd-img" imagenes={nuevas} label="" compacta ayuda="Agrega capturas: pega con Ctrl+V, arrastra o" /></div>}
+              </div>
+            )}
             <div className="small text-body-secondary mb-3">
               Caso <b>{d.caso?.codigo}</b> · ejecución <b>{d.ejecucion?.codigo}</b> · reportado por {d.reportadoPor?.nombre} el {fecha(d.creadoEn)}
             </div>
 
-            <h3 className="h6">Cambiar estado</h3>
-            <input className="form-control form-control-sm mb-2" placeholder="Comentario (opcional)" value={comentario} onChange={(e) => setComentario(e.target.value)} aria-label="Comentario del cambio" />
+            {(cambiaEstado || comenta) && <>
+            <h3 className="h6">{cambiaEstado ? 'Cambiar estado' : 'Comentar'}</h3>
+            <input className={`form-control form-control-sm ${errores.comentario ? 'is-invalid' : 'mb-2'}`} placeholder={cambiaEstado ? 'Comentario (opcional)' : 'Comentario'} value={comentario} onChange={(e) => setComentario(e.target.value)} aria-label="Comentario del cambio" maxLength={500} />
+            {errores.comentario && <div className="invalid-feedback d-block mb-2">{errores.comentario}</div>}
             <div className="d-flex flex-wrap gap-2 mb-3">
-              {TRANSICIONES_DEFECTO[d.estado].map((e) => (
-                <button key={e} type="button" className="btn btn-soft btn-sm" disabled={enviando} onClick={() => guardar({ estado: e, ...(comentario.trim() ? { comentario: comentario.trim() } : {}) })}>
+              {cambiaEstado && TRANSICIONES_DEFECTO[d.estado].map((e) => (
+                <button key={e} type="button" className="btn btn-soft btn-sm" disabled={enviando} onClick={() => cambiarEstado(e)}>
                   <i aria-hidden="true" className={`bi ${ESTADOS_DEFECTO[e].icon} me-1`} style={{ color: ESTADOS_DEFECTO[e].accent }} />{ESTADOS_DEFECTO[e].label}
                 </button>
               ))}
-              <button type="button" className="btn btn-ghost btn-sm" disabled={enviando || !comentario.trim()} onClick={() => guardar({ comentario: comentario.trim() })}><i aria-hidden="true" className="bi bi-chat-left-text me-1" />Solo comentar</button>
+              {comenta && <button type="button" className="btn btn-ghost btn-sm" disabled={enviando} onClick={comentar}><i aria-hidden="true" className="bi bi-chat-left-text me-1" />Solo comentar</button>}
             </div>
-            {d.estado === 'resuelto' && <Alert tipo="info">Al aprobarse una reprueba del caso {d.caso?.codigo}, este defecto se cerrará automáticamente.</Alert>}
+            </>}
+            {d.estado === 'resuelto' && (
+              <div className="alert alert-info d-flex flex-wrap align-items-center gap-2 py-2" role="note">
+                <i aria-hidden="true" className="bi bi-info-circle-fill" />
+                <div className="flex-grow-1">Pendiente de reprueba del caso {d.caso?.codigo}: si sale aprobada, este defecto se cierra automáticamente; si falla, se reabre.</div>
+                {puede('ejecuciones:registrar') && <button type="button" className="btn btn-primary btn-sm" onClick={() => setReprueba(true)}><i aria-hidden="true" className="bi bi-arrow-repeat me-1" />Registrar reprueba</button>}
+              </div>
+            )}
 
             {editar ? (
               <div className="row g-2">
@@ -64,11 +183,11 @@ function DefectoDetalle({ id, puedeAdministrar, onClose, onCambio }) {
                   </select>
                 </Field>
                 <div className="col-12 d-flex gap-2">
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => guardar(editar)} disabled={enviando}>Guardar</button>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => guardar(editar, `Severidad y prioridad de ${d.codigo} actualizadas.`)} disabled={enviando}>Guardar</button>
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditar(null)}>Cancelar</button>
                 </div>
               </div>
-            ) : (
+            ) : edita && (
               <button type="button" className="btn btn-link btn-sm p-0" onClick={() => setEditar({ severidad: d.severidad, prioridad: d.prioridad })}>Cambiar severidad o prioridad</button>
             )}
           </div>
@@ -88,13 +207,14 @@ function DefectoDetalle({ id, puedeAdministrar, onClose, onCambio }) {
           </div>
         </div>
       )}
+      {reprueba && d && <RepruebaForm defecto={d} onClose={() => setReprueba(false)} onHecha={repruebaHecha} />}
     </Modal>
   );
 }
 
 // M04 · Defectos del proyecto activo, ordenados por severidad.
 export default function DefectosPage() {
-  const { activo, versiones, puedeAdministrar } = useProyecto();
+  const { activo, versiones } = useProyecto();
   const [params, setParams] = useSearchParams();
   const [filtros, setFiltros] = useState({ estado: '', severidad: '', versionId: '' });
   const pid = activo?.slug;
@@ -155,7 +275,7 @@ export default function DefectosPage() {
           </div>
         )}
       </div>
-      {abierto && <DefectoDetalle id={abierto} puedeAdministrar={puedeAdministrar} onClose={() => abrir(null)} onCambio={recargar} />}
+      {abierto && <DefectoDetalle id={abierto} onClose={() => abrir(null)} onCambio={recargar} />}
     </>
   );
 }

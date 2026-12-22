@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Alert, EmptyState, Field, Modal, Spinner, Tag } from '../../components/ui.jsx';
 import { useCarga, useEnvio } from '../../hooks.js';
 import { useProyecto } from '../../context/ProyectoContext.jsx';
+import { useAvisos } from '../../context/AvisosContext.jsx';
+import { reglas, validar } from '../../services/validation.js';
 import { PRIORIDADES, fecha, opciones } from '../../services/catalogos.js';
 import { historias as api } from '../../services/qaflow.service.js';
 
@@ -20,12 +22,18 @@ function HistoriaForm({ versiones, historia, onClose, onGuardada }) {
     prioridad: historia?.prioridad || '',
     versionId: historia?.versionId || '',
   });
-  const { errores, error, enviando, enviar } = useEnvio();
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  const setCriterio = (i, v) => setForm({ ...form, criterios: form.criterios.map((c, j) => (j === i ? v : c)) });
+  const { errores, error, enviando, enviar, revisar, limpiar } = useEnvio();
+  const set = (k) => (e) => { limpiar(k); setForm({ ...form, [k]: e.target.value }); };
+  const setCriterio = (i, v) => { limpiar('criterios'); setForm({ ...form, criterios: form.criterios.map((c, j) => (j === i ? v : c)) }); };
 
   const submit = async (e) => {
     e.preventDefault();
+    // La historia y los criterios vacíos los señala el auditor (RF03), no la validación.
+    if (!revisar(validar(form, {
+      titulo: [reglas.requerido('Escribe el título de la historia.'), reglas.largo(3, 150)],
+      historia: [reglas.largo(1, 2000)],
+      criterios: [(lista) => (lista.some((c) => c.trim().length > 500) ? 'Cada criterio admite máximo 500 caracteres.' : '')],
+    }))) return;
     const data = {
       titulo: form.titulo.trim(),
       historia: form.historia.trim(),
@@ -47,7 +55,7 @@ function HistoriaForm({ versiones, historia, onClose, onGuardada }) {
           <input id="hu-titulo" className={`form-control ${errores.titulo ? 'is-invalid' : ''}`} value={form.titulo} onChange={set('titulo')} autoFocus />
         </Field>
         <Field id="hu-historia" label="Historia" error={errores.historia} className="col-12" hint="Formato sugerido: Como <rol> quiero <acción> para <beneficio>.">
-          <textarea id="hu-historia" rows="3" className="form-control" value={form.historia} onChange={set('historia')} placeholder="Como QA quiero… para…" />
+          <textarea id="hu-historia" rows="3" className={`form-control ${errores.historia ? 'is-invalid' : ''}`} value={form.historia} onChange={set('historia')} placeholder="Como QA quiero… para…" />
         </Field>
         <div className="col-12">
           <label className="form-label">Criterios de aceptación</label>
@@ -81,18 +89,19 @@ function HistoriaForm({ versiones, historia, onClose, onGuardada }) {
 }
 
 // Panel del auditor preventivo (RF03): hallazgos y marca de revisión por el QA.
-function AuditorPanel({ historia, onClose, onCambio, onEditar }) {
+function AuditorPanel({ historia, onClose, onCambio, onEditar, puedeEditar, puedeRevisar }) {
   const { slug } = useProyecto();
   const [comentario, setComentario] = useState('');
-  const { error, enviando, enviar } = useEnvio();
+  const { error, enviando, enviar, setError } = useEnvio();
   const a = historia.auditoria;
   const revisar = async () => {
+    if (comentario.trim().length > 500) { setError('El comentario admite máximo 500 caracteres.'); return; }
     const res = await enviar(() => api.revisar(slug, historia.id, comentario.trim()));
-    if (res) onCambio(res);
+    if (res) onCambio(res, `${historia.codigo} marcada como revisada.`);
   };
   return (
     <Modal title={`${historia.codigo} · ${historia.titulo}`} icon="bi-shield-check" accent="#a55eea" size="modal-lg" onClose={onClose}
-      footer={<button type="button" className="btn btn-soft" onClick={onEditar}><i aria-hidden="true" className="bi bi-pencil me-1" />Editar historia</button>}>
+      footer={puedeEditar && <button type="button" className="btn btn-soft" onClick={onEditar}><i aria-hidden="true" className="bi bi-pencil me-1" />Editar historia</button>}>
       <Alert tipo="danger">{error}</Alert>
       <p className="mb-2">{historia.historia || <span className="text-body-secondary fst-italic">Sin descripción</span>}</p>
       <ol className="small text-body-secondary mb-4">{historia.criterios.map((c, i) => <li key={i}>{c}</li>)}</ol>
@@ -117,6 +126,8 @@ function AuditorPanel({ historia, onClose, onCambio, onEditar }) {
         <div className="qf-finding"><i aria-hidden="true" className="bi bi-person-check-fill text-success" />
           <div>Revisada por <b>{a.revisadoPorNombre}</b> el {fecha(a.revisadoEn, true)}{a.comentario && <> · “{a.comentario}”</>}</div>
         </div>
+      ) : !puedeRevisar ? (
+        <p className="small text-body-secondary mb-0">Aún no la revisa nadie del equipo de calidad.</p>
       ) : (
         <div className="d-flex flex-wrap gap-2">
           <input className="form-control flex-grow-1" style={{ minWidth: 200, flexBasis: 0 }} placeholder="Comentario de la revisión (opcional)" value={comentario} onChange={(e) => setComentario(e.target.value)} aria-label="Comentario" />
@@ -127,21 +138,21 @@ function AuditorPanel({ historia, onClose, onCambio, onEditar }) {
   );
 }
 
-export default function HistoriasTab({ versiones, puedeAdministrar }) {
-  const { slug } = useProyecto();
+export default function HistoriasTab({ versiones }) {
+  const { slug, puede } = useProyecto();
   const [version, setVersion] = useState('');
   const { data, setData, cargando, error, recargar } = useCarga(() => api.list(slug, version || undefined), [slug, version]);
   const [form, setForm] = useState(null);     // null | 'nueva' | historia
   const [panel, setPanel] = useState(null);
-  const [aviso, setAviso] = useState('');
+  const { exito, confirmar } = useAvisos();
   const [errorAccion, setErrorAccion] = useState('');
   const vNombre = Object.fromEntries(versiones.map((v) => [v.id, v.nombre]));
 
   const reemplazar = (h) => setData((prev) => prev.map((x) => (x.id === h.id ? h : x)));
   const eliminar = async (h) => {
-    if (!window.confirm(`¿Eliminar ${h.codigo}?`)) return;
+    if (!await confirmar({ titulo: `Eliminar ${h.codigo}`, mensaje: `¿Eliminar la historia "${h.titulo}"? Solo es posible si no tiene casos de prueba.`, confirmar: 'Eliminar' })) return;
     setErrorAccion('');
-    try { await api.remove(slug, h.id); await recargar(); setAviso(`${h.codigo} eliminada.`); } catch (err) { setErrorAccion(err.message); }
+    try { await api.remove(slug, h.id); await recargar(); exito(`${h.codigo} eliminada.`); } catch (err) { setErrorAccion(err.message); }
   };
 
   return (
@@ -151,13 +162,12 @@ export default function HistoriasTab({ versiones, puedeAdministrar }) {
           <option value="">Todas las versiones</option>
           {versiones.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
         </select>
-        <button type="button" className="btn btn-primary" onClick={() => setForm('nueva')}><i aria-hidden="true" className="bi bi-plus-lg me-1" />Nueva historia</button>
+        {puede('historias:crear') && <button type="button" className="btn btn-primary" onClick={() => setForm('nueva')}><i aria-hidden="true" className="bi bi-plus-lg me-1" />Nueva historia</button>}
       </div>
-      <Alert onClose={() => setAviso('')}>{aviso}</Alert>
       <Alert tipo="danger" onClose={() => setErrorAccion('')}>{error || errorAccion}</Alert>
       <div className="qf-card overflow-hidden">
         {cargando ? <Spinner /> : !data?.length ? (
-          <EmptyState icon="bi-journal-text" accent="#4facfe" title="Sin historias de usuario">Crea la primera: el auditor la revisará al guardarla.</EmptyState>
+          <EmptyState icon="bi-journal-text" accent="#4facfe" title="Sin historias de usuario">{puede('historias:crear') ? 'Crea la primera: el auditor la revisará al guardarla.' : 'Aún no hay historias en este proyecto.'}</EmptyState>
         ) : (
           <div className="table-responsive">
             <table className="table qf-table align-middle">
@@ -178,8 +188,8 @@ export default function HistoriasTab({ versiones, puedeAdministrar }) {
                       {h.auditoria.revisada && <i role="img" className="bi bi-person-check-fill text-success ms-2" title="Revisada por QA" aria-label="Revisada por QA" />}
                     </td>
                     <td className="text-end text-nowrap">
-                      <button type="button" className="btn btn-ghost btn-icon" onClick={() => setForm(h)} aria-label={`Editar ${h.codigo}`} title="Editar"><i aria-hidden="true" className="bi bi-pencil" /></button>
-                      {puedeAdministrar && <button type="button" className="btn btn-ghost btn-icon text-danger" onClick={() => eliminar(h)} aria-label={`Eliminar ${h.codigo}`} title="Eliminar"><i aria-hidden="true" className="bi bi-trash" /></button>}
+                      {puede('historias:editar') && <button type="button" className="btn btn-ghost btn-icon" onClick={() => setForm(h)} aria-label={`Editar ${h.codigo}`} title="Editar"><i aria-hidden="true" className="bi bi-pencil" /></button>}
+                      {puede('historias:eliminar') && <button type="button" className="btn btn-ghost btn-icon text-danger" onClick={() => eliminar(h)} aria-label={`Eliminar ${h.codigo}`} title="Eliminar"><i aria-hidden="true" className="bi bi-trash" /></button>}
                     </td>
                   </tr>
                 ))}
@@ -190,9 +200,10 @@ export default function HistoriasTab({ versiones, puedeAdministrar }) {
       </div>
       {form && (
         <HistoriaForm versiones={versiones} historia={form === 'nueva' ? null : form} onClose={() => setForm(null)}
-          onGuardada={(h) => { setForm(null); if (form === 'nueva') recargar(); else reemplazar(h); setPanel(h); }} />
+          onGuardada={(h) => { setForm(null); if (form === 'nueva') recargar(); else reemplazar(h); exito(`${h.codigo} guardada y auditada.`); setPanel(h); }} />
       )}
-      {panel && <AuditorPanel historia={panel} onClose={() => setPanel(null)} onCambio={(h) => { reemplazar(h); setPanel(h); }} onEditar={() => { setForm(panel); setPanel(null); }} />}
+      {panel && <AuditorPanel historia={panel} onClose={() => setPanel(null)} onCambio={(h, mensaje) => { reemplazar(h); setPanel(h); exito(mensaje); }} onEditar={() => { setForm(panel); setPanel(null); }}
+        puedeEditar={puede('historias:editar')} puedeRevisar={puede('historias:revisar')} />}
     </>
   );
 }

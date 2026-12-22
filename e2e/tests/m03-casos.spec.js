@@ -1,7 +1,7 @@
 // M03 · Gestión y ejecución de pruebas (RF04, API09, UI01)
 import { expect, test } from '@playwright/test';
 import { crearCaso, crearHu, ejecutar, escenario } from '../support/api.js';
-import { aceptarConfirm, entrar, guardarModal, modal } from '../support/ui.js';
+import { confirmar, entrar, guardarModal, modal, avisoOk } from '../support/ui.js';
 
 const abrirCaso = async (page, codigo) => {
   await page.getByRole('row', { name: new RegExp(codigo) }).getByRole('button', { name: /Abrir/ }).click();
@@ -64,7 +64,7 @@ test.describe('M03 · Casos y ejecuciones', () => {
     await abrirCaso(page, caso.codigo);
     await registrar(page, 'Aprobado', { obs: 'Sin novedad' });
     const m = modal(page);
-    await expect(m.getByRole('status')).toContainText('registrada como aprobado');
+    await expect(avisoOk(page)).toContainText('registrada como aprobado');
     const fila = m.locator('.border.rounded-3').first();
     await expect(fila).toContainText('Aprobado');
     await expect(fila).toContainText('v1.0');
@@ -174,8 +174,8 @@ test.describe('M03 · Casos y ejecuciones', () => {
     await entrar(page, e.qa.correo, `/t/${e.slug}/casos`);
     await expect(page.getByRole('button', { name: `Eliminar ${caso.codigo}` })).toHaveCount(0);
     await entrar(page, e.lider.correo, `/t/${e.slug}/casos`);
-    aceptarConfirm(page);
     await page.getByRole('button', { name: `Eliminar ${caso.codigo}` }).click();
+    await confirmar(page);
     await expect(page.getByRole('alert')).toBeVisible();
     await expect(page.getByRole('row', { name: new RegExp(caso.codigo) })).toBeVisible();
   });

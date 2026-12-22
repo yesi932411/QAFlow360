@@ -1,7 +1,7 @@
 // M04 · Gestión de defectos (RF05)
 import { expect, test } from '@playwright/test';
 import { crearCaso, crearDefecto, crearHu, ejecutar, escenario, flujo } from '../support/api.js';
-import { entrar, guardarModal, modal } from '../support/ui.js';
+import { entrar, guardarModal, modal, avisoOk } from '../support/ui.js';
 
 const abrirDefecto = async (page, e, def) => {
   await entrar(page, e.qa.correo, `/t/${e.slug}/defectos`);
@@ -24,7 +24,7 @@ test.describe('M04 · Defectos', () => {
     await m.locator('#d-sev').selectOption('alta');
     await m.locator('#d-prio').selectOption('alta');
     await guardarModal(page, 'Registrar defecto');
-    await expect(modal(page).getByRole('status')).toContainText(/Defecto DEF-\d+ registrado/);
+    await expect(avisoOk(page)).toContainText(/Defecto DEF-\d+ registrado/);
     await entrar(page, e.qa.correo, `/t/${e.slug}/defectos`);
     const fila = page.getByRole('row', { name: new RegExp(`Falla en ${caso.codigo}`) });
     await expect(fila).toContainText('Alta');
@@ -53,7 +53,7 @@ test.describe('M04 · Defectos', () => {
     await estado(m, 'En progreso').click();
     await expect(m.locator('.qf-pill', { hasText: 'En progreso' }).first()).toBeVisible();
     await estado(m, 'Resuelto').click();
-    await expect(m.getByText(/Al aprobarse una reprueba/)).toBeVisible();
+    await expect(m.getByText(/Pendiente de reprueba del caso/)).toBeVisible();
     const historial = m.locator('.qf-timeline li');
     await expect(historial).toHaveCount(3);
     await expect(historial.nth(1)).toContainText('Abierto → En progreso');
@@ -65,7 +65,10 @@ test.describe('M04 · Defectos', () => {
     const e = await escenario();
     const { def } = await flujo(e, { resultado: 'fallido', defecto: {} });
     const m = await abrirDefecto(page, e, def);
-    await expect(m.getByRole('button', { name: 'Solo comentar' })).toBeDisabled();
+    // Sin texto: la validación del navegador marca el campo y no envía nada.
+    await m.getByRole('button', { name: 'Solo comentar' }).click();
+    await expect(m.getByRole('textbox', { name: 'Comentario del cambio' })).toHaveClass(/is-invalid/);
+    await expect(m.getByText('Escribe el comentario.')).toBeVisible();
     await m.getByRole('textbox', { name: 'Comentario del cambio' }).fill('Se reproduce en Firefox');
     await m.getByRole('button', { name: 'Solo comentar' }).click();
     await expect(m.locator('.qf-timeline li').first()).toContainText('Comentario');
@@ -95,7 +98,7 @@ test.describe('M04 · Defectos', () => {
     await page.getByRole('row', { name: new RegExp(caso.codigo) }).getByRole('button', { name: /Abrir/ }).click();
     await modal(page).getByRole('button', { name: 'Ejecutar' }).click();
     await modal(page).getByRole('button', { name: 'Registrar ejecución' }).click();
-    await expect(modal(page).getByRole('status')).toContainText(`Se cerraron automáticamente: ${def.codigo}`);
+    await expect(avisoOk(page)).toContainText(`Se cerraron automáticamente: ${def.codigo}`);
     await entrar(page, e.qa.correo, `/t/${e.slug}/defectos`);
     await expect(page.getByRole('row', { name: new RegExp(def.codigo) })).toContainText('Cerrado');
   });

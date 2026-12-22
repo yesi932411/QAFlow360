@@ -1,7 +1,7 @@
 // Multi-tenant (ADR-004) y diseño adaptable (UI02)
 import { expect, test } from '@playwright/test';
 import { admin, ADMIN, escenario, flujo, PASSWORD, unico } from '../support/api.js';
-import { entrar, loginUI, modal, sinDesborde } from '../support/ui.js';
+import { entrar, loginUI, modal, sinDesborde, avisoOk } from '../support/ui.js';
 
 test.describe('Proyectos (tenants) por usuario', () => {
   test('TEN-01 · con dos proyectos se elige en /elegir y se entra al elegido', async ({ page }) => {
@@ -41,11 +41,11 @@ test.describe('Proyectos (tenants) por usuario', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Casos y ejecuciones' })).toHaveCount(0);
   });
 
-  test('TEN-05 · el admin de plataforma no entra a los módulos de calidad: solo gestiona Miembros', async ({ page }) => {
+  test('TEN-05 · el admin de plataforma no entra a los módulos de calidad: solo gestiona Miembros y Roles', async ({ page }) => {
     const e = await escenario({ version: false });
     await entrar(page, ADMIN.correo, `/t/${e.slug}/casos`);
     await expect(page).toHaveURL(new RegExp(`/t/${e.slug}/proyecto$`));
-    await expect(page.getByRole('tab')).toHaveText([/Miembros/]);
+    await expect(page.getByRole('tab')).toHaveText([/Miembros/, /Roles/]);
     await expect(page.locator('.qf-sidebar').getByRole('link', { name: 'Casos y ejecuciones' })).toHaveCount(0);
   });
 
@@ -73,7 +73,7 @@ test.describe('Proyectos (tenants) por usuario', () => {
     await m.locator('#m-nombre').fill('Nueva Persona');
     await m.locator('#m-pass').fill(PASSWORD);
     await m.getByRole('button', { name: 'Crear cuenta y agregar' }).click();
-    await expect(page.getByRole('status')).toContainText(`Cuenta creada para ${correo}`);
+    await expect(avisoOk(page)).toContainText(`Cuenta creada para ${correo}`);
     await expect(page.getByRole('row', { name: /Nueva Persona/ })).toBeVisible();
   });
 });

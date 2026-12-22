@@ -15,10 +15,10 @@ export default [
   js.configs.recommended,
   reactHooks.configs.flat['recommended-latest'],
   reactRefresh.configs.vite,
-  // Los contextos exportan su proveedor y su hook (useAuth, useProyecto): patrón estándar.
+  // Los contextos exportan su proveedor y su hook (useAuth, useProyecto, useAvisos): patrón estándar.
   {
     files: ['src/context/**/*.jsx'],
-    rules: { 'react-refresh/only-export-components': ['error', { allowExportNames: ['useAuth', 'useProyecto'] }] },
+    rules: { 'react-refresh/only-export-components': ['error', { allowExportNames: ['useAuth', 'useProyecto', 'useAvisos'] }] },
   },
 
   {

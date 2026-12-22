@@ -21,7 +21,7 @@ export class ApiError extends Error {
 let onSessionExpired = () => {};
 export const setSessionExpiredHandler = (fn) => { onSessionExpired = fn; };
 
-async function rawRequest(path, { method = 'GET', body, token } = {}) {
+async function rawRequest(path, { method = 'GET', body, token, blob = false } = {}) {
   // FormData (carga de archivos): el navegador pone el Content-Type con su boundary.
   const esForm = typeof FormData !== 'undefined' && body instanceof FormData;
   let res;
@@ -37,6 +37,7 @@ async function rawRequest(path, { method = 'GET', body, token } = {}) {
   } catch {
     throw new ApiError(0, null);
   }
+  if (blob && res.ok) return res.blob();
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, data);
   return data;
@@ -53,9 +54,9 @@ async function refreshTokens() {
   return refreshing;
 }
 
-export async function request(path, { method = 'GET', body, auth = true } = {}) {
+export async function request(path, { method = 'GET', body, auth = true, blob = false } = {}) {
   try {
-    return await rawRequest(path, { method, body, token: auth ? tokenStorage.getAccess() : undefined });
+    return await rawRequest(path, { method, body, blob, token: auth ? tokenStorage.getAccess() : undefined });
   } catch (err) {
     if (!auth || err.status !== 401) throw err;
     try {
@@ -65,7 +66,7 @@ export async function request(path, { method = 'GET', body, auth = true } = {}) 
       onSessionExpired();
       throw err;
     }
-    return rawRequest(path, { method, body, token: tokenStorage.getAccess() });
+    return rawRequest(path, { method, body, blob, token: tokenStorage.getAccess() });
   }
 }
 

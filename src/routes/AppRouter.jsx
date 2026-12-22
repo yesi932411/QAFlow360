@@ -10,12 +10,13 @@ import LoginPage from '../pages/LoginPage.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
 import ProyectoDetailPage from '../pages/ProyectoDetailPage.jsx';
 import ProyectosPage from '../pages/ProyectosPage.jsx';
+import RolesPage from '../pages/RolesPage.jsx';
 import TrazabilidadPage from '../pages/TrazabilidadPage.jsx';
 import UsuariosPage from '../pages/UsuariosPage.jsx';
 import ValidacionesPage from '../pages/ValidacionesPage.jsx';
 import { Inicio, TenantRoute } from './TenantRoute.jsx';
 
-// Globales: / (tablero del admin o redirección), /elegir, /proyectos y /usuarios.
+// Globales: / (tablero del admin o redirección), /elegir, /proyectos, /usuarios y /roles.
 // Todo lo de un proyecto vive bajo /t/{slug} (multi-tenant).
 export default function AppRouter() {
   return (
@@ -37,6 +38,7 @@ export default function AppRouter() {
           </Route>
           <Route element={<ProtectedRoute roles={['admin']} />}>
             <Route path="usuarios" element={<UsuariosPage />} />
+            <Route path="roles" element={<RolesPage />} />
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Route>

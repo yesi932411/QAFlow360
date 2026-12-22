@@ -10,6 +10,7 @@ import { proyectos as proyectosApi, versiones as versionesApi } from '../service
 const ProyectoContext = createContext(null);
 const KEY = 'qaflow360.proyectoActivo';
 const SIN_VERSIONES = [];
+const SIN_PERMISOS = [];
 
 export function ProyectoProvider({ children }) {
   const { usuario } = useAuth();
@@ -68,6 +69,11 @@ export function ProyectoProvider({ children }) {
     navigate(`/t/${nuevo}${modulo ? `/${modulo}` : ''}`);
   }, [navigate, slugUrl, resto]);
 
+  // RBAC: permisos "modulo:accion" del usuario en el proyecto activo (el backend los vuelve a exigir).
+  const permisos = activo?.misPermisos || SIN_PERMISOS;
+  // puede('casos:crear') o puede(['casos:ver', 'defectos:ver']) (basta uno).
+  const puede = useCallback((p) => (Array.isArray(p) ? p : [p]).some((x) => permisos.includes(x)), [permisos]);
+
   const value = useMemo(() => ({
     proyectos: lista,
     activo,
@@ -76,15 +82,15 @@ export function ProyectoProvider({ children }) {
     enTenant: Boolean(slugUrl),
     versiones,
     cargando,
-    // Trabajo de calidad que solo hace el admin del proyecto (versiones, borrados).
-    puedeAdministrar: Boolean(activo && activo.miRol === 'admin_proyecto'),
-    // Gobierno del proyecto (datos y miembros): admin del proyecto o admin de plataforma.
-    puedeGestionar: Boolean(activo && (esAdmin || activo.miRol === 'admin_proyecto')),
+    permisos,
+    puede,
+    // Gobierno del proyecto (sus datos): quien tenga proyecto:editar (incluye al admin de plataforma).
+    puedeGestionar: Boolean(activo && puede('proyecto:editar')),
     ruta,
     seleccionar,
     recargar,
     recargarVersiones,
-  }), [lista, activo, slug, recordado, slugUrl, versiones, cargando, esAdmin, ruta, seleccionar, recargar, recargarVersiones]);
+  }), [lista, activo, slug, recordado, slugUrl, versiones, cargando, permisos, puede, ruta, seleccionar, recargar, recargarVersiones]);
 
   return <ProyectoContext.Provider value={value}>{children}</ProyectoContext.Provider>;
 }

@@ -115,8 +115,11 @@ function VerValidacion({ id, onClose }) {
 
 // M05 · Comparación de dos Excel por columna clave (RF06).
 export default function ValidacionesPage() {
-  const { activo } = useProyecto();
+  const { activo, puede } = useProyecto();
   const pid = activo?.slug;
+  // RBAC: comparar y ver el historial son permisos distintos.
+  const compara = puede('validaciones:comparar');
+  const verHistorial = puede('validaciones:ver');
   const [a, setA] = useState(null);
   const [b, setB] = useState(null);
   const [cols, setCols] = useState(null);
@@ -125,8 +128,8 @@ export default function ValidacionesPage() {
   const [resultado, setResultado] = useState(null);
   const [ver, setVer] = useState(null);
   const { error, enviando, enviar, setError } = useEnvio();
-  const { data: historial, recargar } = useCarga(() => (pid ? api.list(pid) : Promise.resolve([])), [pid]);
-  const { data: casos } = useCarga(() => (pid ? casosApi.list(pid) : Promise.resolve([])), [pid]);
+  const { data: historial, recargar } = useCarga(() => (pid && verHistorial ? api.list(pid) : Promise.resolve([])), [pid, verHistorial]);
+  const { data: casos } = useCarga(() => (pid && compara ? casosApi.list(pid) : Promise.resolve([])), [pid, compara]);
 
   if (!activo) return <><PageHeader title="Comparación Excel" /><SinProyecto /></>;
 
@@ -141,7 +144,7 @@ export default function ValidacionesPage() {
   };
   const comparar = async () => {
     const res = await enviar(() => api.comparar(pid, a, b, { clave, casoPruebaId: casoId }));
-    if (res) { setResultado(res); recargar(); }
+    if (res) { setResultado(res); if (verHistorial) recargar(); }
   };
   const reiniciar = () => { setA(null); setB(null); setCols(null); setResultado(null); setError(''); };
 
@@ -149,7 +152,7 @@ export default function ValidacionesPage() {
     <>
       <PageHeader title="Comparación Excel" subtitle="Encuentra faltantes, duplicados y diferencias entre dos archivos. Los archivos no se guardan: solo el resumen." />
       <div className="row g-3">
-        <div className="col-12 col-xl-8">
+        {compara && <div className={`col-12 ${verHistorial ? 'col-xl-8' : ''}`}>
           <div className="qf-card p-4">
             <Alert tipo="danger" onClose={() => setError('')}>{error}</Alert>
             <div className="row g-3 mb-3">
@@ -192,8 +195,8 @@ export default function ValidacionesPage() {
             )}
             {resultado && <><hr /><div className="qf-fade"><ResultadoValidacion v={resultado} /></div></>}
           </div>
-        </div>
-        <div className="col-12 col-xl-4">
+        </div>}
+        {verHistorial && <div className={`col-12 ${compara ? 'col-xl-4' : ''}`}>
           <div className="qf-card overflow-hidden">
             <div className="p-3 border-bottom fw-semibold"><i aria-hidden="true" className="bi bi-clock-history me-2" />Historial</div>
             {!historial?.length ? <EmptyState icon="bi-file-earmark-spreadsheet" accent="#22c55e" title="Sin validaciones" /> : (
@@ -210,7 +213,7 @@ export default function ValidacionesPage() {
               </div>
             )}
           </div>
-        </div>
+        </div>}
       </div>
       {ver && <VerValidacion id={ver} onClose={() => setVer(null)} />}
     </>
