@@ -69,6 +69,12 @@ export const fecha = (iso, conHora = false) => (iso ? new Date(iso).toLocaleStri
   day: '2-digit', month: 'short', year: 'numeric', ...(conHora ? { hour: '2-digit', minute: '2-digit' } : {}),
 }) : '—');
 
+// Fechas de calendario (p. ej. la fecha objetivo de una versión): se guardan a medianoche UTC, así que se
+// muestran en UTC. Con la zona local, en Colombia (UTC−5) el 28 de diciembre se vería como el 27.
+export const dia = (iso) => (iso ? new Date(iso).toLocaleDateString('es-CO', {
+  day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC',
+}) : '—');
+
 export const pct = (v) => (v === null || v === undefined ? 'N/A' : `${v} %`);
 
 // Total de permisos del catálogo del RBAC (agrupado por módulo, como lo entrega GET /permisos).

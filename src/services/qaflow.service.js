@@ -77,6 +77,16 @@ export const defectos = {
   reprueba: (slug, id, data) => api.post(t(slug, `/defectos/${id}/reprueba`), data),
 };
 
+// Importar desde un documento (.md, .txt, .pdf, .xlsx, .csv). tipo: historias | casos | ejecucion.
+// El servidor solo lee el archivo y devuelve la vista previa; se guarda con los create de siempre.
+export const importar = {
+  leer: (slug, tipo, archivo) => {
+    const fd = new FormData();
+    fd.append('archivo', archivo, archivo.name);
+    return api.post(t(slug, `/importar/${tipo}`), fd);
+  },
+};
+
 const archivos = (a, b, campos = {}) => {
   const fd = new FormData();
   Object.entries(campos).forEach(([k, v]) => v && fd.append(k, v));

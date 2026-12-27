@@ -5,7 +5,7 @@ import { useEnvio } from '../../hooks.js';
 import { useProyecto } from '../../context/ProyectoContext.jsx';
 import { useAvisos } from '../../context/AvisosContext.jsx';
 import { reglas, validar } from '../../services/validation.js';
-import { ESTADOS_VERSION, fecha, opciones } from '../../services/catalogos.js';
+import { ESTADOS_VERSION, dia, opciones } from '../../services/catalogos.js';
 import { versiones as api } from '../../services/qaflow.service.js';
 
 function VersionForm({ version, onClose, onGuardada }) {
@@ -79,7 +79,7 @@ export default function VersionesTab({ versiones, onCambio }) {
                 <div className="d-flex justify-content-between align-items-start mb-2">
                   <div>
                     <div className="fw-bold fs-5">{v.nombre}</div>
-                    <div className="small text-body-secondary">Objetivo: {fecha(v.fechaObjetivo)}</div>
+                    <div className="small text-body-secondary">Objetivo: {dia(v.fechaObjetivo)}</div>
                   </div>
                   <Tag item={ESTADOS_VERSION[v.estado]} />
                 </div>

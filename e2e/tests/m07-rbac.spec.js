@@ -92,13 +92,15 @@ test.describe('M07 · Roles y permisos (RBAC)', () => {
     await page.keyboard.press('Escape');
 
     // Defectos: cambia el estado y comenta, pero no cambia la severidad ni elimina.
+    // Enlace antiguo (?id=uuid): redirige a la dirección por código.
     await page.goto(`/t/${e.slug}/defectos?id=${def.id}`);
+    await expect(page).toHaveURL(new RegExp(`/defectos/${def.codigo}$`));
     const m = modal(page);
     await m.getByRole('textbox', { name: 'Comentario del cambio' }).fill('Lo tomo');
     await m.locator('.d-flex.flex-wrap.gap-2.mb-3').getByRole('button', { name: 'En progreso', exact: true }).click();
     await expect(m.locator('.qf-pill', { hasText: 'En progreso' }).first()).toBeVisible();
     await expect(m.getByRole('button', { name: 'Solo comentar' })).toBeVisible();
-    await expect(m.getByRole('button', { name: 'Cambiar severidad o prioridad' })).toHaveCount(0);
+    await expect(m.locator('#dd-sev, #dd-prio')).toHaveCount(0);
     await expect(m.getByRole('button', { name: 'Eliminar' })).toHaveCount(0);
   });
 

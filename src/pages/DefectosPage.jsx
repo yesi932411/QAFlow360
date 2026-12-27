@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Galeria, ZonaImagenes } from '../components/Imagenes.jsx';
-import { Alert, EmptyState, Field, Modal, PageHeader, SinProyecto, Spinner, Stat, Tag } from '../components/ui.jsx';
+import { Alert, CopiarEnlace, EmptyState, Field, FiltrosActivos, Modal, PageHeader, SinProyecto, Spinner, Stat, Tag } from '../components/ui.jsx';
 import { useAvisos } from '../context/AvisosContext.jsx';
 import { useProyecto } from '../context/ProyectoContext.jsx';
 import { useCarga, useEnvio, useImagenesPegadas } from '../hooks.js';
@@ -87,13 +87,12 @@ function DefectoDetalle({ id, onClose, onCambio }) {
   const edita = puede('defectos:editar');
   const { data: d, setData, cargando } = useCarga(() => api.get(slug, id), [slug, id]);
   const [comentario, setComentario] = useState('');
-  const [editar, setEditar] = useState(null);
   const [reprueba, setReprueba] = useState(false);
   const { errores, error, enviando, enviar, revisar } = useEnvio();
 
   const guardar = async (cambios, mensaje) => {
     const res = await enviar(() => api.update(slug, id, cambios));
-    if (res) { setData({ ...d, ...res }); setComentario(''); setEditar(null); exito(mensaje); onCambio(); }
+    if (res) { setData({ ...d, ...res }); setComentario(''); exito(mensaje); onCambio(); }
     return res;
   };
   // Capturas agregadas después de registrar el defecto (requiere editar).
@@ -127,11 +126,12 @@ function DefectoDetalle({ id, onClose, onCambio }) {
   };
 
   return (
-    <Modal title={d ? `${d.codigo} · ${d.titulo}` : 'Defecto'} icon="bi-bug-fill" accent="#ff5c7a" size="modal-lg" onClose={onClose}
+    <Modal title={d ? `${d.codigo} · ${d.titulo}` : 'Defecto'} icon="bi-bug-fill" accent="#ff5c7a" panel onClose={onClose}
+      acciones={<CopiarEnlace onCopiado={() => exito('Enlace copiado.')} />}
       footer={d && puede('defectos:eliminar') && <button type="button" className="btn btn-ghost text-danger me-auto" onClick={eliminar}><i aria-hidden="true" className="bi bi-trash me-1" />Eliminar</button>}>
       {cargando || !d ? <Spinner /> : (
         <div className="row g-4">
-          <div className="col-12 col-md-7">
+          <div className="col-12">
             <Alert tipo="danger">{error}</Alert>
             <div className="d-flex flex-wrap gap-2 mb-3">
               <Tag item={ESTADOS_DEFECTO[d.estado]} /><Tag item={SEVERIDADES[d.severidad]} />
@@ -170,28 +170,24 @@ function DefectoDetalle({ id, onClose, onCambio }) {
               </div>
             )}
 
-            {editar ? (
-              <div className="row g-2">
+            {edita && (
+              <div className="row g-2 mb-1">
                 <Field id="dd-sev" label="Severidad" className="col-6">
-                  <select id="dd-sev" className="form-select form-select-sm" value={editar.severidad} onChange={(e) => setEditar({ ...editar, severidad: e.target.value })}>
+                  <select id="dd-sev" className="form-select form-select-sm" value={d.severidad} disabled={enviando}
+                    onChange={(e) => guardar({ severidad: e.target.value }, `Severidad de ${d.codigo}: ${SEVERIDADES[e.target.value].label.toLowerCase()}.`)}>
                     {opciones(SEVERIDADES).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
                 </Field>
                 <Field id="dd-prio" label="Prioridad" className="col-6">
-                  <select id="dd-prio" className="form-select form-select-sm" value={editar.prioridad} onChange={(e) => setEditar({ ...editar, prioridad: e.target.value })}>
+                  <select id="dd-prio" className="form-select form-select-sm" value={d.prioridad} disabled={enviando}
+                    onChange={(e) => guardar({ prioridad: e.target.value }, `Prioridad de ${d.codigo}: ${PRIORIDADES[e.target.value].label.toLowerCase()}.`)}>
                     {opciones(PRIORIDADES).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
                 </Field>
-                <div className="col-12 d-flex gap-2">
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => guardar(editar, `Severidad y prioridad de ${d.codigo} actualizadas.`)} disabled={enviando}>Guardar</button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditar(null)}>Cancelar</button>
-                </div>
               </div>
-            ) : edita && (
-              <button type="button" className="btn btn-link btn-sm p-0" onClick={() => setEditar({ severidad: d.severidad, prioridad: d.prioridad })}>Cambiar severidad o prioridad</button>
             )}
           </div>
-          <div className="col-12 col-md-5">
+          <div className="col-12">
             <h3 className="h6">Historial</h3>
             <ul className="qf-timeline">
               {[...d.historial].reverse().map((h, i) => (
@@ -212,25 +208,167 @@ function DefectoDetalle({ id, onClose, onCambio }) {
   );
 }
 
-// M04 · Defectos del proyecto activo, ordenados por severidad.
+// Mover un defecto desde el tablero: comentario opcional; cerrar o rechazar se confirma, y cerrar
+// un defecto resuelto ofrece primero la reprueba del caso (cierra con evidencia).
+function MoverDefecto({ defecto, destino, onClose, onMovido, onReprueba }) {
+  const { slug, puede, ruta } = useProyecto();
+  const { exito } = useAvisos();
+  const [comentario, setComentario] = useState('');
+  const { errores, error, enviando, enviar, revisar } = useEnvio();
+  const e = ESTADOS_DEFECTO[destino];
+  const peligro = Boolean(CONFIRMAR_ESTADO[destino]);
+  const ofrecerReprueba = defecto.estado === 'resuelto' && destino === 'cerrado' && puede('ejecuciones:registrar');
+  const mover = async () => {
+    if (!revisar(validar({ comentario }, { comentario: [reglas.largo(1, 500)] }))) return;
+    const res = await enviar(() => api.update(slug, defecto.id, { estado: destino, ...(comentario.trim() ? { comentario: comentario.trim() } : {}) }));
+    if (!res) return;
+    exito(`${defecto.codigo} pasó a ${e.label.toLowerCase()}.`, { label: `Ver ${defecto.codigo}`, to: ruta(`/defectos/${defecto.codigo}`) });
+    onMovido(res);
+  };
+  return (
+    <Modal title={`Mover ${defecto.codigo} a ${e.label}`} icon={e.icon} accent={e.accent} onClose={onClose}
+      footer={<>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>
+        <button type="button" className={`btn ${peligro ? 'btn-danger' : 'btn-primary'}`} onClick={mover} disabled={enviando}>
+          {ofrecerReprueba ? 'Cerrar sin reprueba' : `Mover a ${e.label.toLowerCase()}`}
+        </button>
+      </>}>
+      <div className="d-grid gap-3">
+        <Alert tipo="danger">{error}</Alert>
+        <div className="small"><span className="qf-mono text-body-secondary me-2">{defecto.codigo}</span>{defecto.titulo}</div>
+        <div className="d-flex align-items-center gap-2 small">
+          <Tag item={ESTADOS_DEFECTO[defecto.estado]} /><i aria-hidden="true" className="bi bi-arrow-right" /><Tag item={e} />
+        </div>
+        {ofrecerReprueba && (
+          <div className="alert alert-info d-flex flex-wrap align-items-center gap-2 py-2 mb-0" role="note">
+            <i aria-hidden="true" className="bi bi-info-circle-fill" />
+            <div className="flex-grow-1">Lo recomendado es registrar la reprueba del caso: si sale aprobada, el defecto se cierra con su evidencia.</div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={onReprueba}><i aria-hidden="true" className="bi bi-arrow-repeat me-1" />Registrar reprueba</button>
+          </div>
+        )}
+        {peligro && !ofrecerReprueba && <Alert tipo="warning">{CONFIRMAR_ESTADO[destino]}</Alert>}
+        <Field id="mv-com" label="Comentario (opcional)" error={errores.comentario}>
+          <textarea id="mv-com" rows="2" maxLength={500} className={`form-control ${errores.comentario ? 'is-invalid' : ''}`} value={comentario} onChange={(x) => setComentario(x.target.value)} placeholder="Qué cambió o por qué" autoFocus />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+const COLUMNAS = ['abierto', 'en_progreso', 'resuelto', 'cerrado', 'rechazado'];
+
+// Tablero Kanban por estado: arrastrar una tarjeta a otra columna la mueve (solo a los estados
+// permitidos: las demás columnas se apagan mientras se arrastra). Sin mouse: "Mover a…" en la tarjeta.
+function TableroDefectos({ items, vNombre, puedeMover, onAbrir, onMover }) {
+  const [arrastrando, setArrastrando] = useState(null);
+  const [sobre, setSobre] = useState(null);
+  const permitido = (col) => arrastrando && TRANSICIONES_DEFECTO[arrastrando.estado].includes(col);
+  return (
+    <div className="qf-tablero" role="list" aria-label="Tablero de defectos por estado">
+      {COLUMNAS.map((col) => {
+        const enCol = items.filter((d) => d.estado === col);
+        const clase = arrastrando && arrastrando.estado !== col ? (permitido(col) ? 'is-destino' : 'is-bloqueada') : '';
+        return (
+          <section key={col} role="listitem" aria-label={ESTADOS_DEFECTO[col].label}
+            className={`qf-columna ${clase} ${sobre === col && permitido(col) ? 'is-sobre' : ''}`}
+            onDragOver={(e) => { if (permitido(col)) { e.preventDefault(); setSobre(col); } }}
+            onDragLeave={() => setSobre((s) => (s === col ? null : s))}
+            onDrop={(e) => { e.preventDefault(); const d = arrastrando; setArrastrando(null); setSobre(null); if (d && permitido(col)) onMover(d, col); }}>
+            <header className="qf-columna-cab">
+              <Tag item={ESTADOS_DEFECTO[col]} />
+              <span className="qf-columna-n" aria-label={`${enCol.length} defectos`}>{enCol.length}</span>
+            </header>
+            <div className="qf-columna-cuerpo">
+              {!enCol.length && <div className="qf-columna-vacia">{clase === 'is-destino' ? 'Suelta aquí' : 'Sin defectos'}</div>}
+              {enCol.map((d) => (
+                <article key={d.id} className="qf-tarjeta" draggable={puedeMover}
+                  onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', d.codigo); setArrastrando(d); }}
+                  onDragEnd={() => { setArrastrando(null); setSobre(null); }}>
+                  <button type="button" className="qf-tarjeta-abrir" onClick={() => onAbrir(d)} aria-label={`Abrir ${d.codigo}: ${d.titulo}`}>
+                    <span className="qf-mono small text-body-secondary">{d.codigo}</span>
+                    <span className="qf-tarjeta-titulo">{d.titulo}</span>
+                  </button>
+                  <div className="d-flex flex-wrap align-items-center gap-1 mt-2">
+                    <Tag item={SEVERIDADES[d.severidad]} />
+                    <Tag item={PRIORIDADES[d.prioridad]} />
+                    {vNombre[d.versionId] && <span className="small text-body-secondary ms-auto">{vNombre[d.versionId]}</span>}
+                  </div>
+                  {puedeMover && (
+                    <select className="form-select form-select-sm mt-2" value="" aria-label={`Mover ${d.codigo} a`}
+                      onChange={(e) => e.target.value && onMover(d, e.target.value)}>
+                      <option value="">Mover a…</option>
+                      {TRANSICIONES_DEFECTO[d.estado].map((x) => <option key={x} value={x}>{ESTADOS_DEFECTO[x].label}</option>)}
+                    </select>
+                  )}
+                </article>
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+const SIN_FILTROS = { estado: '', severidad: '', versionId: '' };
+
+// M04 · Defectos del proyecto activo: lista (por severidad) o tablero por estado. El defecto
+// abierto tiene su propia dirección: /t/{slug}/defectos/DEF-1.
 export default function DefectosPage() {
-  const { activo, versiones } = useProyecto();
+  const { activo, versiones, puede, ruta } = useProyecto();
+  const { codigo } = useParams();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [filtros, setFiltros] = useState({ estado: '', severidad: '', versionId: '' });
+  const vista = params.get('vista') === 'tablero' ? 'tablero' : 'lista';
+  const [filtros, setFiltros] = useState(SIN_FILTROS);
+  const [moviendo, setMoviendo] = useState(null); // { defecto, destino }
+  const [reprueba, setReprueba] = useState(null);
+  const { exito } = useAvisos();
   const pid = activo?.slug;
   const { data, cargando, error, recargar } = useCarga(() => (pid ? api.list(pid, filtros) : Promise.resolve([])), [pid, filtros.estado, filtros.severidad, filtros.versionId]);
-  const abierto = params.get('id');
-  const abrir = (id) => setParams(id ? { id } : {});
+  const items = data || [];
+  // El defecto de la URL puede no estar en la vista filtrada: se busca entre todos.
+  const enVista = codigo ? items.find((d) => d.codigo === codigo) : null;
+  const legado = params.get('id'); // enlaces viejos: /defectos?id=<uuid>
+  const { data: todos } = useCarga(
+    () => (pid && !cargando && ((codigo && !enVista) || legado) ? api.list(pid) : Promise.resolve(null)),
+    [pid, codigo, Boolean(enVista), legado, cargando],
+  );
+  const abiertoId = enVista?.id || (codigo && todos?.find((d) => d.codigo === codigo)?.id) || null;
+  const noExiste = codigo && !cargando && todos && !abiertoId;
+  const conVista = (p) => (vista === 'tablero' ? `${p}?vista=tablero` : p);
+  const abrir = (d) => navigate(ruta(conVista(`/defectos/${d.codigo}`)));
+  const cerrar = () => navigate(ruta(conVista('/defectos')));
+  const cambiarVista = (v) => setParams(v === 'tablero' ? { vista: 'tablero' } : {});
+
+  useEffect(() => {
+    const viejo = legado && todos?.find((d) => d.id === legado);
+    if (viejo) navigate(ruta(`/defectos/${viejo.codigo}`), { replace: true });
+  }, [legado, todos, navigate, ruta]);
 
   if (!activo) return <><PageHeader title="Defectos" /><SinProyecto /></>;
-  const items = data || [];
   const abiertos = items.filter((d) => ['abierto', 'en_progreso', 'resuelto'].includes(d.estado));
   const set = (k) => (e) => setFiltros({ ...filtros, [k]: e.target.value });
   const vNombre = Object.fromEntries(versiones.map((v) => [v.id, v.nombre]));
+  const activos = [
+    filtros.estado && { clave: 'e', texto: `Estado: ${ESTADOS_DEFECTO[filtros.estado].label}`, quitar: () => setFiltros({ ...filtros, estado: '' }) },
+    filtros.severidad && { clave: 's', texto: `Severidad: ${SEVERIDADES[filtros.severidad].label}`, quitar: () => setFiltros({ ...filtros, severidad: '' }) },
+    filtros.versionId && { clave: 'v', texto: `Versión: ${vNombre[filtros.versionId] || '…'}`, quitar: () => setFiltros({ ...filtros, versionId: '' }) },
+  ].filter(Boolean);
+  const abrirReprueba = async (d) => {
+    setMoviendo(null);
+    try { setReprueba(await api.get(pid, d.id)); } catch { setReprueba(d); }
+  };
 
   return (
     <>
-      <PageHeader title="Defectos" subtitle={`Proyecto ${activo.nombre} · se registran desde una ejecución fallida en Casos y ejecuciones.`} />
+      <PageHeader title="Defectos" subtitle="Se registran desde una ejecución fallida en Casos y ejecuciones."
+        actions={(
+          <div className="btn-group" role="group" aria-label="Vista">
+            <button type="button" className={`btn ${vista === 'lista' ? 'btn-primary' : 'btn-soft'}`} aria-pressed={vista === 'lista'} onClick={() => cambiarVista('lista')}><i aria-hidden="true" className="bi bi-list-ul me-1" />Lista</button>
+            <button type="button" className={`btn ${vista === 'tablero' ? 'btn-primary' : 'btn-soft'}`} aria-pressed={vista === 'tablero'} onClick={() => cambiarVista('tablero')}><i aria-hidden="true" className="bi bi-kanban me-1" />Tablero</button>
+          </div>
+        )} />
       <div className="row g-3 mb-4">
         <div className="col-6 col-xl-3"><Stat label="En la vista" value={items.length} icon="bi-bug-fill" accent="#ff5c7a" /></div>
         <div className="col-6 col-xl-3"><Stat label="Abiertos" value={abiertos.length} icon="bi-circle" accent="#ff5c7a" hint="Abierto, en progreso o resuelto" /></div>
@@ -238,30 +376,43 @@ export default function DefectosPage() {
         <div className="col-6 col-xl-3"><Stat label="Cerrados" value={items.filter((d) => d.estado === 'cerrado').length} icon="bi-check-circle-fill" accent="#22c55e" /></div>
       </div>
       <Alert tipo="danger">{error}</Alert>
+      {noExiste && <Alert tipo="warning" onClose={cerrar}>El defecto {codigo} no existe en este proyecto.</Alert>}
       <div className="qf-card overflow-hidden">
         <div className="p-3 border-bottom d-flex flex-wrap gap-2">
-          <select className="form-select" style={{ maxWidth: 200 }} value={filtros.estado} onChange={set('estado')} aria-label="Estado">
-            <option value="">Todos los estados</option>
-            {opciones(ESTADOS_DEFECTO).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-          <select className="form-select" style={{ maxWidth: 200 }} value={filtros.severidad} onChange={set('severidad')} aria-label="Severidad">
+          {vista === 'lista' && (
+            <select className="form-select w-auto" style={{ maxWidth: 260 }} value={filtros.estado} onChange={set('estado')} aria-label="Estado">
+              <option value="">Todos los estados</option>
+              {opciones(ESTADOS_DEFECTO).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          )}
+          <select className="form-select w-auto" style={{ maxWidth: 260 }} value={filtros.severidad} onChange={set('severidad')} aria-label="Severidad">
             <option value="">Todas las severidades</option>
             {opciones(SEVERIDADES).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
-          <select className="form-select" style={{ maxWidth: 200 }} value={filtros.versionId} onChange={set('versionId')} aria-label="Versión">
+          <select className="form-select w-auto" style={{ maxWidth: 260 }} value={filtros.versionId} onChange={set('versionId')} aria-label="Versión">
             <option value="">Todas las versiones</option>
             {versiones.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
           </select>
         </div>
-        {cargando ? <Spinner /> : !items.length ? (
+        {!cargando && (items.length > 0 || activos.length > 0) && (
+          <FiltrosActivos resumen={`${items.length} defecto(s)`} activos={activos} onLimpiar={() => setFiltros(SIN_FILTROS)} />
+        )}
+        {cargando ? <Spinner /> : !items.length && activos.length ? (
+          <EmptyState icon="bi-funnel" accent="#ff5c7a" title="Ningún defecto coincide con los filtros">
+            <button type="button" className="btn btn-link p-0" onClick={() => setFiltros(SIN_FILTROS)}>Limpiar filtros</button>
+          </EmptyState>
+        ) : !items.length ? (
           <EmptyState icon="bi-bug" accent="#ff5c7a" title="Sin defectos">Nada por aquí. Los defectos se registran al fallar una ejecución.</EmptyState>
+        ) : vista === 'tablero' ? (
+          <TableroDefectos items={items} vNombre={vNombre} puedeMover={puede('defectos:cambiar_estado')} onAbrir={abrir}
+            onMover={(defecto, destino) => setMoviendo({ defecto, destino })} />
         ) : (
           <div className="table-responsive">
             <table className="table qf-table align-middle">
               <thead><tr><th>Defecto</th><th>Severidad</th><th>Prioridad</th><th>Estado</th><th>Versión</th><th>Actualizado</th></tr></thead>
               <tbody>
                 {items.map((d) => (
-                  <tr key={d.id} className="qf-click" onClick={() => abrir(d.id)}>
+                  <tr key={d.id} className="qf-click" onClick={() => abrir(d)}>
                     <td><div className="fw-semibold"><span className="qf-mono text-body-secondary me-2">{d.codigo}</span>{d.titulo}</div></td>
                     <td><Tag item={SEVERIDADES[d.severidad]} /></td>
                     <td><Tag item={PRIORIDADES[d.prioridad]} /></td>
@@ -275,7 +426,16 @@ export default function DefectosPage() {
           </div>
         )}
       </div>
-      {abierto && <DefectoDetalle id={abierto} onClose={() => abrir(null)} onCambio={recargar} />}
+      {abiertoId && <DefectoDetalle id={abiertoId} onClose={cerrar} onCambio={recargar} />}
+      {moviendo && <MoverDefecto {...moviendo} onClose={() => setMoviendo(null)} onReprueba={() => abrirReprueba(moviendo.defecto)}
+        onMovido={() => { setMoviendo(null); recargar(); }} />}
+      {reprueba && <RepruebaForm defecto={reprueba} onClose={() => setReprueba(null)} onHecha={({ ejecucion, defecto }) => {
+        setReprueba(null);
+        exito(ejecucion.resultado === 'aprobado'
+          ? `Reprueba ${ejecucion.codigo} aprobada: ${defecto.codigo} quedó cerrado.`
+          : `Reprueba ${ejecucion.codigo} fallida: ${defecto.codigo} se reabrió.`, { label: `Ver ${defecto.codigo}`, to: ruta(`/defectos/${defecto.codigo}`) });
+        recargar();
+      }} />}
     </>
   );
 }

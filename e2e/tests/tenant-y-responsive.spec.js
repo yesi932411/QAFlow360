@@ -1,7 +1,7 @@
 // Multi-tenant (ADR-004) y diseño adaptable (UI02)
 import { expect, test } from '@playwright/test';
 import { admin, ADMIN, escenario, flujo, PASSWORD, unico } from '../support/api.js';
-import { entrar, loginUI, modal, sinDesborde, avisoOk } from '../support/ui.js';
+import { entrar, loginUI, modal, sinDesborde, avisoOk, selectsLegibles } from '../support/ui.js';
 
 test.describe('Proyectos (tenants) por usuario', () => {
   test('TEN-01 · con dos proyectos se elige en /elegir y se entra al elegido', async ({ page }) => {
@@ -85,7 +85,8 @@ const RUTAS = ['', '/proyecto', '/casos', '/defectos', '/validaciones', '/trazab
 test.describe('UI02 · Diseño adaptable', () => {
   for (const [nombre, viewport] of Object.entries(TAMANOS)) {
     test(`UI02 · ${nombre} (${viewport.width}×${viewport.height}): ninguna pantalla se desborda`, async ({ page }, info) => {
-      const e = await escenario();
+      // Nombre largo: el selector de proyecto de la barra debe mostrarlo sin que la flecha lo tape.
+      const e = await escenario({ nombre: `Proyecto con un nombre bastante largo para la barra ${Date.now().toString(36)}-2` });
       await flujo(e, { resultado: 'fallido', defecto: { titulo: 'Un título de defecto bastante largo para probar el ajuste en pantallas pequeñas', severidad: 'alta' } });
       await page.setViewportSize(viewport);
       await page.goto('/login');
@@ -96,6 +97,7 @@ test.describe('UI02 · Diseño adaptable', () => {
         await page.waitForLoadState('networkidle');
         await expect(page.locator('main h1').first()).toBeVisible();
         await sinDesborde(page);
+        await selectsLegibles(page);
         await page.screenshot({ path: info.outputPath(`${nombre}${r.replace('/', '-') || '-tablero'}.png`), fullPage: true });
       }
       await entrar(page, ADMIN.correo, '/usuarios');

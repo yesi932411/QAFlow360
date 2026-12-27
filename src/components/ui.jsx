@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 // Componentes visuales reutilizables del sistema de diseño.
 
@@ -77,27 +78,32 @@ export function Alert({ tipo = 'success', children, onClose }) {
 
 // Modal controlado por React (sin el JS de Bootstrap). Esc o clic fuera lo cierran.
 // Se monta en <body> con un portal para que los modales anidados se apilen bien.
-export function Modal({ title, icon, accent = "#6c5ce7", size = "", onClose, children, footer }) {
+// panel: se abre como panel lateral a la derecha (detalle de un caso o un defecto), con la lista
+// todavía a la vista; acciones: botones extra en la cabecera (p. ej. copiar el enlace).
+export function Modal({ title, icon, accent = "#6c5ce7", size = "", onClose, children, footer, panel = false, acciones }) {
   return createPortal(
     <>
-      <div className="modal d-block qf-fade" tabIndex="-1" role="dialog" aria-modal="true" aria-label={title}
+      <div className={`modal d-block ${panel ? 'qf-panel' : 'qf-fade'}`} tabIndex="-1" role="dialog" aria-modal="true" aria-label={title}
         onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-        <div className={`modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down ${size}`}>
+        <div className={panel ? 'modal-dialog modal-dialog-scrollable qf-panel-dialog' : `modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down ${size}`}>
           <div className="modal-content qf-modal">
             <div className="modal-header">
-              <div className="d-flex align-items-center gap-2">
+              <div className="d-flex align-items-center gap-2 min-w-0">
                 {icon && <span className="qf-nav-icon" style={{ '--accent': accent }}><i aria-hidden="true" className={`bi ${icon}`} /></span>}
-                <h2 className="modal-title h5 mb-0">{title}</h2>
+                <h2 className="modal-title h5 mb-0 text-break">{title}</h2>
               </div>
-              <button type="button" className="btn-close" onClick={onClose} aria-label="Cerrar" autoFocus />
+              <div className="d-flex align-items-center gap-1 ms-2 flex-shrink-0">
+                {acciones}
+                <button type="button" className="btn-close ms-1" onClick={onClose} aria-label="Cerrar" autoFocus />
+              </div>
             </div>
             <div className="modal-body">{children}</div>
             {footer && <div className="modal-footer">{footer}</div>}
           </div>
         </div>
       </div>
-      <div className="modal-backdrop show" />
+      <div className={`modal-backdrop show ${panel ? 'qf-panel-fondo' : ''}`} />
     </>,
     document.body,
   );
@@ -131,10 +137,39 @@ export function Stat({ label, value, icon, accent, hint }) {
     <div className="qf-card qf-stat d-flex align-items-center gap-3" style={{ '--accent': accent }}>
       <div className="qf-stat-icon"><i aria-hidden="true" className={`bi ${icon}`} /></div>
       <div>
-        <div className="qf-stat-value" style={{ fontSize: '1.6rem' }}>{value}</div>
+        <div className="qf-stat-value" style={{ fontSize: '1.35rem' }}>{value}</div>
         <div className="small text-body-secondary">{label}</div>
         {hint && <div className="small text-body-secondary" style={{ fontSize: '.72rem' }}>{hint}</div>}
       </div>
+    </div>
+  );
+}
+
+// Copia la dirección actual (el elemento abierto tiene su propia URL) para compartirla.
+export function CopiarEnlace({ onCopiado }) {
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(window.location.href); onCopiado?.(); } catch { /* sin permiso del portapapeles */ }
+  };
+  return (
+    <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={copiar} title="Copiar enlace" aria-label="Copiar enlace">
+      <i aria-hidden="true" className="bi bi-link-45deg fs-5" />
+    </button>
+  );
+}
+
+// Resumen de la lista filtrada: cuántos hay, un chip por filtro activo (con "×" para quitarlo) y
+// "Limpiar filtros". activos: [{ clave, texto, quitar }].
+export function FiltrosActivos({ resumen, activos, onLimpiar }) {
+  return (
+    <div className="qf-filtros-activos d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom small" aria-live="polite">
+      <span className="text-body-secondary">{resumen}</span>
+      {activos.map((a) => (
+        <span key={a.clave} className="qf-filtro-chip">
+          <span>{a.texto}</span>
+          <button type="button" onClick={a.quitar} aria-label={`Quitar filtro ${a.texto}`}><i aria-hidden="true" className="bi bi-x-lg" style={{ fontSize: '.7rem' }} /></button>
+        </span>
+      ))}
+      {activos.length > 0 && <button type="button" className="btn btn-link btn-sm p-0 ms-1" onClick={onLimpiar}>Limpiar filtros</button>}
     </div>
   );
 }
@@ -151,5 +186,30 @@ export function Kpi({ label, value, hint, icon, accent, meta }) {
       <div className="qf-stat-value my-1">{value}</div>
       <div className="small text-body-secondary">{hint}</div>
     </div>
+  );
+}
+
+// Fila "+ Nueva …" al pie de una lista: se escribe el título y Enter crea (o abre el formulario).
+// onCrear(titulo) puede ser async; si lanza un error, se muestra debajo y el texto se conserva.
+export function CrearEnLinea({ id, texto, onCrear, min = 3, max = 150 }) {
+  const [titulo, setTitulo] = useState('');
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    const t = titulo.trim();
+    if (!t) return;
+    if (t.length < min || t.length > max) { setError(`El título debe tener entre ${min} y ${max} caracteres.`); return; }
+    setEnviando(true);
+    try { await onCrear(t); setTitulo(''); setError(''); } catch (err) { setError(err.message); } finally { setEnviando(false); }
+  };
+  return (
+    <form className="qf-en-linea" onSubmit={submit} noValidate>
+      <i aria-hidden="true" className="bi bi-plus-lg" />
+      <input id={id} className={`form-control ${error ? 'is-invalid' : ''}`} value={titulo} maxLength={max} disabled={enviando}
+        onChange={(e) => { setError(''); setTitulo(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Escape') { setTitulo(''); setError(''); } }}
+        placeholder={`${texto}: escribe el título y pulsa Enter`} aria-label={texto} aria-describedby={error ? `${id}-error` : undefined} />
+      {error && <div id={`${id}-error`} className="invalid-feedback d-block">{error}</div>}
+    </form>
   );
 }

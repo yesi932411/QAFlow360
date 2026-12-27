@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import ApiStatus from '../components/ApiStatus.jsx';
+import Atencion from '../components/Atencion.jsx';
 import { BarrasApiladas, BarrasCategoria } from '../components/charts.jsx';
 import QualityGate from '../components/QualityGate.jsx';
 import { EmptyState, Kpi, SinProyecto, Spinner, Tag } from '../components/ui.jsx';
@@ -42,15 +43,15 @@ export default function DashboardPage() {
 
   // Versión destacada: la elegida, o la que está en pruebas, o la última.
   const vs = r?.versiones || [];
+  const diasConDatos = (r?.tendencia || []).filter((d) => RES.some((k) => d[k] > 0)).length;
   const v = vs.find((x) => x.version.id === versionSel) || vs.find((x) => x.version.estado === 'en_pruebas') || vs[vs.length - 1];
 
   return (
     <>
-      <section className="qf-hero mb-4">
+      <section className="qf-hero qf-hero-compacto mb-4">
         <div className="position-relative d-flex flex-wrap justify-content-between align-items-center gap-3" style={{ zIndex: 1 }}>
           <div>
-            <p className="mb-1 opacity-75">{saludo()},</p>
-            <h1 className="h2 mb-2">{usuario.nombre} ✨</h1>
+            <h1 className="h4 mb-1">{saludo()}, {usuario.nombre}</h1>
             <p className="mb-0 opacity-75">{activo ? <>Estado de calidad de <b>{activo.nombre}</b>{v && <> · versión {v.version.nombre}</>}.</> : 'Este es el estado de calidad de tus proyectos.'}</p>
           </div>
           <div className="bg-white rounded-3 px-3 py-2"><ApiStatus /></div>
@@ -65,6 +66,7 @@ export default function DashboardPage() {
         </div>
       ) : cargando || !r ? <Spinner /> : (
         <>
+          <Atencion />
           <div className="row g-3 mb-4">
             <div className="col-12 col-sm-6 col-xl-3"><Kpi label="Cobertura" value={pct(v?.indicadores.cobertura)} hint="HU con casos / HU en alcance" icon="bi-bullseye" accent="#6c5ce7" meta="Meta ≥ 90 %" /></div>
             <div className="col-12 col-sm-6 col-xl-3"><Kpi label="Avance" value={pct(v?.indicadores.avance)} hint="Casos con veredicto / en alcance" icon="bi-graph-up-arrow" accent="#4facfe" meta="Meta 100 %" /></div>
@@ -117,11 +119,13 @@ export default function DashboardPage() {
               <div className="qf-card p-4 h-100">
                 <div className="d-flex justify-content-between align-items-center mb-2">
                   <h2 className="h5 mb-0">Ejecuciones de los últimos 14 días</h2>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTabla(!tabla)} aria-pressed={tabla}>
+                  {diasConDatos > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTabla(!tabla)} aria-pressed={tabla}>
                     <i aria-hidden="true" className={`bi ${tabla ? 'bi-bar-chart' : 'bi-table'} me-1`} />{tabla ? 'Ver gráfico' : 'Ver tabla'}
-                  </button>
+                  </button>}
                 </div>
-                {tabla ? (
+                {!diasConDatos ? (
+                  <p className="text-body-secondary small mb-0">No hubo ejecuciones en los últimos 14 días.</p>
+                ) : tabla ? (
                   <div className="table-responsive" style={{ maxHeight: 260 }}>
                     <table className="table table-sm qf-table">
                       <thead><tr><th>Día</th>{RES.map((k) => <th key={k} className="text-end">{RESULTADOS[k].label}</th>)}</tr></thead>
@@ -129,7 +133,7 @@ export default function DashboardPage() {
                     </table>
                   </div>
                 ) : (
-                  <div className="qf-chart" style={{ height: 260 }}>
+                  <div className="qf-chart" style={{ height: diasConDatos > 1 ? 260 : 180 }}>
                     <BarrasApiladas nombre="Ejecuciones por día y resultado" etiquetas={r.tendencia.map((d) => diaCorto(d.dia))}
                       series={RES.map((k) => ({ label: RESULTADOS[k].label, color: RESULTADOS[k].accent, data: r.tendencia.map((d) => d[k]) }))} />
                   </div>

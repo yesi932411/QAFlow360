@@ -1,25 +1,42 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import DefectoForm from '../components/DefectoForm.jsx';
 import { Galeria, ZonaImagenes } from '../components/Imagenes.jsx';
+import { AvisoArchivo, CargarArchivo, VistaPrevia } from '../components/Importar.jsx';
+import { camposDe, erroresDeCampo, importados } from '../services/importacion.js';
 import { useAvisos } from '../context/AvisosContext.jsx';
-import { Alert, EmptyState, Field, Modal, PageHeader, SinProyecto, Spinner, Stat, Tag } from '../components/ui.jsx';
+import { Alert, CopiarEnlace, CrearEnLinea, EmptyState, Field, FiltrosActivos, Modal, PageHeader, SinProyecto, Spinner, Stat, Tag } from '../components/ui.jsx';
 import { useProyecto } from '../context/ProyectoContext.jsx';
 import { useCarga, useEnvio, useImagenesPegadas } from '../hooks.js';
 import { ESTADOS_DEFECTO, PENDIENTE_REPRUEBA, PRIORIDADES, RESULTADOS, fecha, opciones } from '../services/catalogos.js';
 import { reglas, validar } from '../services/validation.js';
 import { casos as api, ejecuciones as ejApi, evidencias as evApi, historias as huApi } from '../services/qaflow.service.js';
 
-function CasoForm({ historias, caso, onClose, onGuardado }) {
+function CasoForm({ historias, caso, inicial, onClose, onGuardado, onImportados }) {
   const { slug } = useProyecto();
   const [form, setForm] = useState({
-    requerimientoId: caso?.requerimientoId || historias[0]?.id || '',
-    titulo: caso?.titulo || '', precondiciones: caso?.precondiciones || '',
+    requerimientoId: caso?.requerimientoId || inicial?.requerimientoId || historias[0]?.id || '',
+    titulo: caso?.titulo || inicial?.titulo || '', precondiciones: caso?.precondiciones || '',
     pasos: caso?.pasos?.length ? caso.pasos : [{ accion: '', datos: '' }],
     resultadoEsperado: caso?.resultadoEsperado || '', prioridad: caso?.prioridad || 'media',
   });
   const { errores, error, enviando, enviar, revisar, limpiar } = useEnvio();
   const set = (k) => (e) => { limpiar(k); setForm({ ...form, [k]: e.target.value }); };
+  // Importar desde un documento: uno llena el formulario; varios abren la vista previa.
+  const [leido, setLeido] = useState(null);
+  const [vista, setVista] = useState(null);
+  const cargado = (r) => {
+    if (r.elementos.length > 1) { setVista(r); return; }
+    const [el] = r.elementos;
+    const d = camposDe(el.datos, ['titulo', 'precondiciones', 'pasos', 'resultadoEsperado', 'prioridad']);
+    setForm({ ...form, ...d, ...(d.pasos ? { pasos: d.pasos.length ? d.pasos.map((p) => ({ accion: p.accion, datos: p.datos || '' })) : [{ accion: '', datos: '' }] } : {}) });
+    setLeido(r);
+    revisar(erroresDeCampo(el.errores));
+  };
+  const crearImportado = (d) => api.create(slug, {
+    requerimientoId: form.requerimientoId, titulo: d.titulo, pasos: d.pasos, resultadoEsperado: d.resultadoEsperado,
+    prioridad: d.prioridad || 'media', ...(d.precondiciones ? { precondiciones: d.precondiciones } : {}),
+  });
   const setPaso = (i, k, v) => { limpiar('pasos'); setForm({ ...form, pasos: form.pasos.map((p, j) => (j === i ? { ...p, [k]: v } : p)) }); };
   const submit = async (e) => {
     e.preventDefault();
@@ -35,18 +52,32 @@ function CasoForm({ historias, caso, onClose, onGuardado }) {
     const res = await enviar(() => (caso ? api.update(slug, caso.id, data) : api.create(slug, { ...data, requerimientoId: form.requerimientoId })));
     if (res) onGuardado(res);
   };
+  const selectorHu = (id) => (
+    <Field id={id} label="Historia de usuario" error={errores.requerimientoId} className="col-12">
+      <select id={id} className={`form-select ${errores.requerimientoId ? 'is-invalid' : ''}`} value={form.requerimientoId} onChange={set('requerimientoId')}>
+        {historias.map((h) => <option key={h.id} value={h.id}>{h.codigo} · {h.titulo}</option>)}
+      </select>
+    </Field>
+  );
+
+  if (vista) {
+    return (
+      <Modal title="Importar casos de prueba" icon="bi-check2-square" accent="#00c2a8" size="modal-lg" onClose={onClose}>
+        <VistaPrevia tipo="casos" leido={vista} crear={crearImportado} onVolver={() => setVista(null)} onTerminado={onImportados}>
+          {selectorHu('imp-hu')}
+        </VistaPrevia>
+      </Modal>
+    );
+  }
+
   return (
     <Modal title={caso ? `Editar ${caso.codigo}` : 'Nuevo caso de prueba'} icon="bi-check2-square" accent="#00c2a8" size="modal-lg" onClose={onClose}
       footer={<><button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button><button type="submit" form="f-caso" className="btn btn-primary" disabled={enviando}>Guardar</button></>}>
       <form id="f-caso" onSubmit={submit} noValidate className="row g-3">
         <div className="col-12"><Alert tipo="danger">{error}</Alert></div>
-        {!caso && (
-          <Field id="c-hu" label="Historia de usuario" error={errores.requerimientoId} className="col-12">
-            <select id="c-hu" className={`form-select ${errores.requerimientoId ? 'is-invalid' : ''}`} value={form.requerimientoId} onChange={set('requerimientoId')}>
-              {historias.map((h) => <option key={h.id} value={h.id}>{h.codigo} · {h.titulo}</option>)}
-            </select>
-          </Field>
-        )}
+        {!caso && selectorHu('c-hu')}
+        {!caso && <div className="col-12"><CargarArchivo tipo="casos" onLeido={cargado} disabled={!form.requerimientoId} /></div>}
+        {leido && <div className="col-12"><AvisoArchivo leido={leido} onClose={() => setLeido(null)} /></div>}
         <Field id="c-titulo" label="Título" error={errores.titulo} className="col-12 col-md-8">
           <input id="c-titulo" className={`form-control ${errores.titulo ? 'is-invalid' : ''}`} value={form.titulo} onChange={set('titulo')} autoFocus />
         </Field>
@@ -81,21 +112,38 @@ function CasoForm({ historias, caso, onClose, onGuardado }) {
   );
 }
 
+// aaaa-mm-dd en la zona horaria del navegador (como el valor de un <input type="date">).
+const fechaLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 function EjecutarForm({ caso, versiones, onClose, onRegistrada }) {
   const { slug } = useProyecto();
-  const [form, setForm] = useState({ versionId: versiones.find((v) => v.estado === 'en_pruebas')?.id || versiones[0]?.id || '', resultado: 'aprobado', observaciones: '', evidencia: '' });
+  const [form, setForm] = useState({ versionId: versiones.find((v) => v.estado === 'en_pruebas')?.id || versiones[0]?.id || '', resultado: 'aprobado', fecha: '', observaciones: '', evidencia: '' });
   const { errores, error, enviando, enviar, revisar, limpiar } = useEnvio();
   const imagenes = useImagenesPegadas();
+  const [leido, setLeido] = useState(null);
+  const [errorArchivo, setErrorArchivo] = useState('');
+  const cargado = (r) => {
+    setErrorArchivo('');
+    if (r.elementos.length > 1) { setErrorArchivo(`El archivo trae ${r.elementos.length} ejecuciones; aquí se carga una sola.`); return; }
+    const [el] = r.elementos;
+    setForm({ ...form, ...camposDe(el.datos, ['resultado', 'versionId', 'fecha', 'observaciones', 'evidencia']) });
+    setLeido(r);
+    revisar(erroresDeCampo(el.errores));
+  };
+  const hoy = fechaLocal(new Date());
   const set = (k) => (e) => { limpiar(k); setForm({ ...form, [k]: e.target.value }); };
   const submit = async (e) => {
     e.preventDefault();
     if (!revisar(validar(form, {
       versionId: [reglas.requerido('Elige la versión que estás probando.')],
+      fecha: [(v) => (v && v > hoy ? 'La fecha de ejecución no puede ser futura.' : '')],
       observaciones: [reglas.largo(1, 2000)],
       evidencia: [reglas.largo(1, 5000)],
     }))) return;
     const res = await enviar(() => ejApi.create(slug, {
       casoPruebaId: caso.id, versionId: form.versionId, resultado: form.resultado,
+      // Un día anterior queda a mediodía de ese día (hora local); hoy o vacío, el momento de guardar.
+      ...(form.fecha && form.fecha < hoy ? { fecha: new Date(`${form.fecha}T12:00:00`).toISOString() } : {}),
       ...(form.observaciones.trim() ? { observaciones: form.observaciones.trim() } : {}),
       ...(form.evidencia.trim() ? { evidencia: form.evidencia.trim() } : {}),
       ...(imagenes.ids.length ? { imagenes: imagenes.ids } : {}),
@@ -108,6 +156,9 @@ function EjecutarForm({ caso, versiones, onClose, onRegistrada }) {
       footer={<><button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button><button type="submit" form="f-ej" className="btn btn-primary" disabled={enviando || imagenes.subiendo || !versiones.length}>{imagenes.subiendo ? 'Subiendo imágenes…' : 'Registrar ejecución'}</button></>}>
       {!versiones.length ? <Alert tipo="warning">El proyecto no tiene versiones: el admin del proyecto debe crear una.</Alert> : (
         <form id="f-ej" onSubmit={submit} onPaste={imagenes.onPaste} noValidate className="d-grid gap-3">
+          <CargarArchivo tipo="ejecucion" onLeido={cargado} />
+          <Alert tipo="danger" onClose={() => setErrorArchivo('')}>{errorArchivo}</Alert>
+          <AvisoArchivo leido={leido} onClose={() => setLeido(null)} />
           <Alert tipo="danger">{error}</Alert>
           <Field id="e-ver" label="Versión" error={errores.versionId}>
             <select id="e-ver" className={`form-select ${errores.versionId ? 'is-invalid' : ''}`} value={form.versionId} onChange={set('versionId')}>
@@ -129,6 +180,9 @@ function EjecutarForm({ caso, versiones, onClose, onRegistrada }) {
               ))}
             </div>
           </div>
+          <Field id="e-fecha" label="Fecha de ejecución" hint="Opcional: si la dejas vacía, se usa el momento de guardar." error={errores.fecha}>
+            <input id="e-fecha" type="date" max={hoy} className={`form-control ${errores.fecha ? 'is-invalid' : ''}`} value={form.fecha} onChange={set('fecha')} />
+          </Field>
           <Field id="e-obs" label="Observaciones" error={errores.observaciones}>
             <textarea id="e-obs" rows="2" className={`form-control ${errores.observaciones ? 'is-invalid' : ''}`} value={form.observaciones} onChange={set('observaciones')} />
           </Field>
@@ -219,14 +273,15 @@ function CasoDetalle({ casoId, versiones, onClose, onEditar, onCambio }) {
   };
 
   return (
-    <Modal title={caso ? `${caso.codigo} · ${caso.titulo}` : 'Caso de prueba'} icon="bi-check2-square" accent="#00c2a8" size="modal-xl" onClose={onClose}
+    <Modal title={caso ? `${caso.codigo} · ${caso.titulo}` : 'Caso de prueba'} icon="bi-check2-square" accent="#00c2a8" panel onClose={onClose}
+      acciones={<CopiarEnlace onCopiado={() => exito('Enlace copiado.')} />}
       footer={caso && (puede('casos:editar') || puede('ejecuciones:registrar')) && <>
         {puede('casos:editar') && <button type="button" className="btn btn-soft" onClick={() => onEditar(caso)}><i aria-hidden="true" className="bi bi-pencil me-1" />Editar</button>}
         {puede('ejecuciones:registrar') && <button type="button" className="btn btn-primary" onClick={() => setEjecutar(true)}><i aria-hidden="true" className="bi bi-play-fill me-1" />Ejecutar</button>}
       </>}>
       {cargando || !caso ? <Spinner /> : (
         <div className="row g-4">
-          <div className="col-12 col-lg-5">
+          <div className="col-12">
             {caso.pendienteReprueba && (
               <Alert tipo="info">
                 <b>Pendiente de reprueba.</b> El defecto de este caso ya está resuelto: vuelve a ejecutarlo (o registra la reprueba desde el defecto) para confirmarlo.
@@ -242,7 +297,7 @@ function CasoDetalle({ casoId, versiones, onClose, onEditar, onCambio }) {
             <div className="small text-body-secondary mb-1">Resultado esperado</div>
             <p className="mb-0">{caso.resultadoEsperado}</p>
           </div>
-          <div className="col-12 col-lg-7">
+          <div className="col-12">
             <h3 className="h6">Historial de ejecuciones</h3>
             {!caso.ejecuciones.length && <p className="text-body-secondary small">Aún no se ha ejecutado.</p>}
             <div className="d-grid gap-2">
@@ -260,7 +315,7 @@ function CasoDetalle({ casoId, versiones, onClose, onEditar, onCambio }) {
                       {detalle.observaciones && <p className="mb-1">{detalle.observaciones}</p>}
                       {detalle.defectos.map((d) => (
                         puede('defectos:ver')
-                          ? <Link key={d.id} to={ruta(`/defectos?id=${d.id}`)} className="qf-chip me-1 mb-1"><i aria-hidden="true" className="bi bi-bug" />{d.codigo} · <Tag item={ESTADOS_DEFECTO[d.estado]} /></Link>
+                          ? <Link key={d.id} to={ruta(`/defectos/${d.codigo}`)} className="qf-chip me-1 mb-1"><i aria-hidden="true" className="bi bi-bug" />{d.codigo} · <Tag item={ESTADOS_DEFECTO[d.estado]} /></Link>
                           : <span key={d.id} className="qf-chip me-1 mb-1"><i aria-hidden="true" className="bi bi-bug" />{d.codigo} · <Tag item={ESTADOS_DEFECTO[d.estado]} /></span>
                       ))}
                       <Evidencias ejecucion={detalle} onCambio={recargarDetalle} />
@@ -274,14 +329,20 @@ function CasoDetalle({ casoId, versiones, onClose, onEditar, onCambio }) {
         </div>
       )}
       {ejecutar && <EjecutarForm caso={caso} versiones={versiones} onClose={() => setEjecutar(false)} onRegistrada={registrada} />}
-      {defectoDe && <DefectoForm ejecucion={defectoDe} caso={caso} onClose={() => setDefectoDe(null)} onCreado={(d) => { setDefectoDe(null); exito(`Defecto ${d.codigo} registrado.`); recargar(); recargarDetalle(); onCambio(); }} />}
+      {defectoDe && <DefectoForm ejecucion={defectoDe} caso={caso} onClose={() => setDefectoDe(null)} onCreado={(d) => {
+        setDefectoDe(null);
+        exito(`Defecto ${d.codigo} registrado.`, puede('defectos:ver') ? { label: `Ver ${d.codigo}`, to: ruta(`/defectos/${d.codigo}`) } : undefined);
+        recargar(); recargarDetalle(); onCambio();
+      }} />}
     </Modal>
   );
 }
 
 // M03 · Casos de prueba y ejecuciones del proyecto activo.
 export default function CasosPage() {
-  const { activo, versiones, puede } = useProyecto();
+  const { activo, versiones, puede, ruta } = useProyecto();
+  const { codigo } = useParams();
+  const navigate = useNavigate();
   const [filtros, setFiltros] = useState({ requerimientoId: '', versionId: '', q: '' });
   const pid = activo?.slug;
   const { data: historias } = useCarga(() => (pid ? huApi.list(pid) : Promise.resolve([])), [pid]);
@@ -290,8 +351,16 @@ export default function CasosPage() {
     [pid, filtros.versionId],
   );
   const [form, setForm] = useState(null);
-  const [detalle, setDetalle] = useState(null);
+  // "Nuevo caso" desde la búsqueda (Ctrl+K): llega como estado de la navegación.
+  const { state, key } = useLocation();
+  const [pedidoVisto, setPedidoVisto] = useState(null);
+  if (state?.crear === 'caso' && key !== pedidoVisto && historias?.length && puede('casos:crear')) { setPedidoVisto(key); setForm('nuevo'); }
   const { exito, confirmar } = useAvisos();
+  // El caso abierto tiene su propia dirección: /t/{slug}/casos/CP-1 (se puede compartir).
+  const abrir = (c) => navigate(ruta(`/casos/${c.codigo}`));
+  const cerrar = () => navigate(ruta('/casos'));
+  const detalle = codigo ? (data || []).find((c) => c.codigo === codigo)?.id : null;
+  const noExiste = codigo && data && !cargando && !detalle;
   const [errorAccion, setErrorAccion] = useState('');
 
   if (!activo) return <><PageHeader title="Casos y ejecuciones" /><SinProyecto /></>;
@@ -300,6 +369,13 @@ export default function CasosPage() {
   const visibles = (data || []).filter((c) => (!filtros.requerimientoId || c.requerimientoId === filtros.requerimientoId)
     && (!q || `${c.codigo} ${c.titulo}`.toLowerCase().includes(q)));
   const cuenta = (r) => visibles.filter((c) => c.ultimaEjecucion?.resultado === r && !c.pendienteReprueba).length;
+  const huDe = Object.fromEntries((historias || []).map((h) => [h.id, h]));
+  const vNombre = Object.fromEntries(versiones.map((v) => [v.id, v.nombre]));
+  const activos = [
+    filtros.q.trim() && { clave: 'q', texto: `Texto: "${filtros.q.trim()}"`, quitar: () => setFiltros({ ...filtros, q: '' }) },
+    filtros.requerimientoId && { clave: 'hu', texto: `Historia: ${huDe[filtros.requerimientoId]?.codigo || '…'}`, quitar: () => setFiltros({ ...filtros, requerimientoId: '' }) },
+    filtros.versionId && { clave: 'v', texto: `Ejecución en ${vNombre[filtros.versionId] || '…'}`, quitar: () => setFiltros({ ...filtros, versionId: '' }) },
+  ].filter(Boolean);
 
   const eliminar = async (c) => {
     if (!await confirmar({ titulo: `Eliminar ${c.codigo}`, mensaje: `¿Eliminar el caso "${c.titulo}"? Solo es posible si aún no tiene ejecuciones.`, confirmar: 'Eliminar' })) return;
@@ -319,6 +395,7 @@ export default function CasosPage() {
         <div className="col-12 col-md-6 col-xl"><Stat label="Sin ejecutar" value={visibles.filter((c) => !c.ultimaEjecucion).length} icon="bi-hourglass" accent="#a3a6bf" /></div>
       </div>
       <Alert tipo="danger" onClose={() => setErrorAccion('')}>{error || errorAccion}</Alert>
+      {noExiste && <Alert tipo="warning" onClose={cerrar}>El caso {codigo} no existe en este proyecto.</Alert>}
       <div className="qf-card overflow-hidden">
         <div className="p-3 border-bottom d-flex flex-wrap gap-2">
           <input type="search" className="form-control" style={{ maxWidth: 260 }} placeholder="Buscar caso" value={filtros.q} onChange={(e) => setFiltros({ ...filtros, q: e.target.value })} aria-label="Buscar caso" />
@@ -331,7 +408,15 @@ export default function CasosPage() {
             {versiones.map((v) => <option key={v.id} value={v.id}>Ejecución en {v.nombre}</option>)}
           </select>
         </div>
-        {cargando ? <Spinner /> : !visibles.length ? (
+        {!cargando && (data || []).length > 0 && (
+          <FiltrosActivos resumen={activos.length ? `${visibles.length} de ${data.length} casos` : `${data.length} casos`} activos={activos}
+            onLimpiar={() => setFiltros({ requerimientoId: '', versionId: '', q: '' })} />
+        )}
+        {cargando ? <Spinner /> : !visibles.length && activos.length ? (
+          <EmptyState icon="bi-funnel" accent="#00c2a8" title="Ningún caso coincide con los filtros">
+            <button type="button" className="btn btn-link p-0" onClick={() => setFiltros({ requerimientoId: '', versionId: '', q: '' })}>Limpiar filtros</button>
+          </EmptyState>
+        ) : !visibles.length ? (
           <EmptyState icon="bi-check2-square" accent="#00c2a8" title="Sin casos de prueba">{historias?.length ? 'Crea un caso asociado a una historia.' : 'Primero crea una historia de usuario en el proyecto.'}</EmptyState>
         ) : (
           <div className="table-responsive">
@@ -340,7 +425,7 @@ export default function CasosPage() {
               <tbody>
                 {visibles.map((c) => (
                   <tr key={c.id}>
-                    <td className="qf-click" onClick={() => setDetalle(c.id)}>
+                    <td className="qf-click" onClick={() => abrir(c)}>
                       <div className="fw-semibold"><span className="qf-mono text-body-secondary me-2">{c.codigo}</span>{c.titulo}</div>
                       <div className="small text-body-secondary">{c.pasos.length} paso(s) · {c.totalEjecuciones} ejecución(es)</div>
                     </td>
@@ -351,7 +436,7 @@ export default function CasosPage() {
                       <div className="small text-body-secondary">{fecha(c.ultimaEjecucion.fecha)}</div>
                     </> : <span className="small text-body-secondary">Sin ejecutar</span>}</td>
                     <td className="text-end text-nowrap">
-                      <button type="button" className="btn btn-soft btn-sm me-1" onClick={() => setDetalle(c.id)}><i aria-hidden="true" className="bi bi-play-fill" /> Abrir</button>
+                      <button type="button" className="btn btn-soft btn-sm me-1" onClick={() => abrir(c)}><i aria-hidden="true" className="bi bi-play-fill" /> Abrir</button>
                       {puede('casos:eliminar') && <button type="button" className="btn btn-ghost btn-icon text-danger" onClick={() => eliminar(c)} aria-label={`Eliminar ${c.codigo}`}><i aria-hidden="true" className="bi bi-trash" /></button>}
                     </td>
                   </tr>
@@ -360,9 +445,13 @@ export default function CasosPage() {
             </table>
           </div>
         )}
+        {!cargando && puede('casos:crear') && historias?.length > 0 && (
+          <CrearEnLinea id="caso-en-linea" texto="Nuevo caso" onCrear={(titulo) => setForm({ nuevo: true, titulo, requerimientoId: filtros.requerimientoId })} />
+        )}
       </div>
-      {form && <CasoForm historias={historias || []} caso={form === 'nuevo' ? null : form} onClose={() => setForm(null)} onGuardado={(c) => { setForm(null); recargar(); exito(`${c.codigo} guardado.`); setDetalle(c.id); }} />}
-      {detalle && !form && <CasoDetalle casoId={detalle} versiones={versiones} onClose={() => setDetalle(null)} onEditar={(c) => setForm(c)} onCambio={recargar} />}
+      {form && <CasoForm historias={historias || []} caso={form === 'nuevo' || form.nuevo ? null : form} inicial={form.nuevo ? form : null} onClose={() => setForm(null)} onGuardado={async (c) => { setForm(null); await recargar(); exito(`${c.codigo} guardado.`); abrir(c); }}
+        onImportados={(n) => { setForm(null); recargar(); if (n) exito(importados('casos', n)); }} />}
+      {detalle && !form && <CasoDetalle casoId={detalle} versiones={versiones} onClose={cerrar} onEditar={(c) => setForm(c)} onCambio={recargar} />}
     </>
   );
 }

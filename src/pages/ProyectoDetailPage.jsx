@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert, Field, Modal, PageHeader, Tag } from '../components/ui.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useProyecto } from '../context/ProyectoContext.jsx';
@@ -57,7 +57,16 @@ export default function ProyectoDetailPage() {
   const { esAdmin } = useAuth();
   const { activo: proyecto, versiones, recargar, recargarVersiones, puedeGestionar, puede } = useProyecto();
   const tabs = TABS.filter((t) => (esAdmin ? t.plataforma : true) && (!t.permiso || puede(t.permiso)));
+  const [params] = useSearchParams();
   const [tab, setTab] = useState(tabs[0].id);
+  const { state, key } = useLocation();
+  const hu = params.get('hu') || (state?.crear === 'historia' ? key : null);
+  // Un enlace a una historia (?hu=HU-1) muestra la pestaña de historias.
+  const [huVisto, setHuVisto] = useState(null);
+  if (hu && hu !== huVisto) {
+    setHuVisto(hu);
+    if (tabs.some((t) => t.id === 'historias')) setTab('historias');
+  }
   const [editar, setEditar] = useState(false);
   const [error, setError] = useState('');
   const { exito, confirmar } = useAvisos();

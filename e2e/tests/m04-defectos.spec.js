@@ -76,14 +76,14 @@ test.describe('M04 · Defectos', () => {
     await expect(m.locator('.qf-pill', { hasText: 'Abierto' }).first()).toBeVisible();
   });
 
-  test('M04-05 · cambiar la severidad y la prioridad de un defecto', async ({ page }) => {
+  test('M04-05 · cambiar la severidad y la prioridad de un defecto (se guardan al elegir)', async ({ page }) => {
     const e = await escenario();
     const { def } = await flujo(e, { resultado: 'fallido', defecto: { severidad: 'baja', prioridad: 'baja' } });
     const m = await abrirDefecto(page, e, def);
-    await m.getByRole('button', { name: 'Cambiar severidad o prioridad' }).click();
     await m.locator('#dd-sev').selectOption('critica');
+    await expect(avisoOk(page)).toContainText(`Severidad de ${def.codigo}: crítica.`);
     await m.locator('#dd-prio').selectOption('alta');
-    await m.getByRole('button', { name: 'Guardar' }).click();
+    await expect(avisoOk(page)).toContainText(`Prioridad de ${def.codigo}: alta.`);
     await expect(m.locator('.qf-pill', { hasText: 'Crítica' })).toBeVisible();
     await expect(m.getByText('Prioridad alta')).toBeVisible();
     await page.keyboard.press('Escape');
@@ -132,13 +132,14 @@ test.describe('M04 · Defectos', () => {
     await expect(filas.first()).toContainText('Defecto menor');
   });
 
-  test('M04-09 · el enlace con ?id= abre el detalle del defecto (desde la matriz)', async ({ page }) => {
+  test('M04-09 · el defecto tiene su dirección /defectos/DEF-n (desde la matriz) y se abre en un panel', async ({ page }) => {
     const e = await escenario();
     const { def } = await flujo(e, { resultado: 'fallido', defecto: { titulo: 'Botón pagar no responde' } });
     await entrar(page, e.qa.correo, `/t/${e.slug}/trazabilidad`);
     await page.getByRole('link', { name: new RegExp(def.codigo) }).click();
-    await expect(page).toHaveURL(new RegExp(`/t/${e.slug}/defectos\\?id=${def.id}`));
-    await expect(modal(page).locator('.modal-title')).toContainText('Botón pagar no responde');
+    await expect(page).toHaveURL(new RegExp(`/t/${e.slug}/defectos/${def.codigo}$`));
+    await expect(page.locator('.modal.qf-panel .modal-title')).toContainText('Botón pagar no responde');
+    await expect(page.getByRole('navigation', { name: 'Ruta de navegación' })).toContainText(def.codigo);
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL(new RegExp(`/t/${e.slug}/defectos$`));
   });

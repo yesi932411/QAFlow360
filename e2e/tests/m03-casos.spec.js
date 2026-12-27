@@ -161,8 +161,10 @@ test.describe('M03 · Casos y ejecuciones', () => {
     await m.getByRole('button', { name: 'Agregar paso' }).click();
     await m.getByRole('textbox', { name: 'Acción del paso 3' }).fill('Pulsar Entrar');
     await guardarModal(page, 'Guardar');
+    // Al guardar queda abierto en su dirección (/casos/CP-n): al recargar se vuelve a ver.
+    await expect(page).toHaveURL(new RegExp(`/casos/${caso.codigo}$`));
     await page.reload();
-    await abrirCaso(page, caso.codigo);
+    await expect(modal(page).locator('.modal-title')).toContainText(caso.codigo);
     await expect(modal(page).locator('.qf-step-list li')).toHaveCount(3);
     await expect(modal(page)).toContainText('Pulsar Entrar');
   });

@@ -38,6 +38,24 @@ export async function sinDesborde(page) {
   expect(doc, `ancho de la página ${doc}px > ventana ${vista}px`).toBeLessThanOrEqual(vista + 1);
 }
 
+// Ningún select deja su texto debajo de la flecha: la derecha queda libre para ella (≥ 28 px: la
+// flecha mide 16 px y está a 12 px del borde), y el texto que no cabe termina en "…".
+export async function selectsLegibles(page) {
+  const malos = await page.locator('select.form-select:visible').evaluateAll((sels) => sels.map((s) => {
+    const cs = getComputedStyle(s);
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const texto = s.options[s.selectedIndex]?.text || '';
+    const libre = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const cabe = ctx.measureText(texto).width <= libre + 1;
+    const nombre = s.getAttribute('aria-label') || s.id || texto;
+    if (parseFloat(cs.paddingRight) < 28) return `"${nombre}": la flecha tapa el texto (padding-right ${cs.paddingRight})`;
+    if (!cabe && cs.textOverflow !== 'ellipsis') return `"${nombre}": el texto "${texto}" se corta sin "…"`;
+    return null;
+  }).filter(Boolean));
+  expect(malos, malos.join('\n')).toEqual([]);
+}
+
 // Diálogo de confirmación propio (borrados y acciones que no se deshacen): confirmar o cancelar.
 export const dialogo = (page) => page.locator('.modal.d-block').filter({ has: page.locator('.qf-confirmar') });
 export async function confirmar(page) {

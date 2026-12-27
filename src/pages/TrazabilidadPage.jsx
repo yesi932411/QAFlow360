@@ -75,7 +75,7 @@ export default function TrazabilidadPage() {
                         {!c.defectos.length && <span className="small text-body-secondary">—</span>}
                         <div className="d-flex flex-wrap gap-1">
                           {c.defectos.map((d) => (
-                            <Link key={d.id} to={ruta(`/defectos?id=${d.id}`)} className="qf-chip" title={`${d.titulo} · ${SEVERIDADES[d.severidad].label} · ${ESTADOS_DEFECTO[d.estado].label}`}>
+                            <Link key={d.id} to={ruta(`/defectos/${d.codigo}`)} className="qf-chip" title={`${d.titulo} · ${SEVERIDADES[d.severidad].label} · ${ESTADOS_DEFECTO[d.estado].label}`}>
                               <i aria-hidden="true" className={`bi ${SEVERIDADES[d.severidad].icon}`} style={{ color: SEVERIDADES[d.severidad].accent }} />{d.codigo}
                               <span className="text-body-secondary fw-normal">{ESTADOS_DEFECTO[d.estado].label}</span>
                             </Link>

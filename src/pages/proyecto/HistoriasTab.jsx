@@ -1,11 +1,14 @@
-import { useState } from 'react';
-import { Alert, EmptyState, Field, Modal, Spinner, Tag } from '../../components/ui.jsx';
+import { useEffect, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { Alert, CrearEnLinea, EmptyState, Field, FiltrosActivos, Modal, Spinner, Tag } from '../../components/ui.jsx';
+import { AvisoArchivo, CargarArchivo, VistaPrevia } from '../../components/Importar.jsx';
 import { useCarga, useEnvio } from '../../hooks.js';
 import { useProyecto } from '../../context/ProyectoContext.jsx';
 import { useAvisos } from '../../context/AvisosContext.jsx';
 import { reglas, validar } from '../../services/validation.js';
 import { PRIORIDADES, fecha, opciones } from '../../services/catalogos.js';
 import { historias as api } from '../../services/qaflow.service.js';
+import { camposDe, erroresDeCampo, importados } from '../../services/importacion.js';
 
 const AUDITORIA = {
   sin_hallazgos: { label: 'Sin hallazgos', accent: '#0aac23', icon: 'bi-shield-check' },
@@ -13,7 +16,7 @@ const AUDITORIA = {
   con_errores: { label: 'Errores', accent: '#dc3c3d', icon: 'bi-x-octagon-fill' },
 };
 
-function HistoriaForm({ versiones, historia, onClose, onGuardada }) {
+function HistoriaForm({ versiones, historia, onClose, onGuardada, onImportadas }) {
   const { slug } = useProyecto();
   const [form, setForm] = useState({
     titulo: historia?.titulo || '',
@@ -24,6 +27,25 @@ function HistoriaForm({ versiones, historia, onClose, onGuardada }) {
   });
   const { errores, error, enviando, enviar, revisar, limpiar } = useEnvio();
   const set = (k) => (e) => { limpiar(k); setForm({ ...form, [k]: e.target.value }); };
+  // Importar desde un documento: uno llena el formulario; varios abren la vista previa.
+  const [leido, setLeido] = useState(null);
+  const [vista, setVista] = useState(null);
+  const [versionDefecto, setVersionDefecto] = useState('');
+  const cargado = (r) => {
+    if (r.elementos.length > 1) { setVersionDefecto(form.versionId); setVista(r); return; }
+    const [el] = r.elementos;
+    const d = camposDe(el.datos, ['titulo', 'historia', 'criterios', 'prioridad', 'versionId']);
+    setForm({ ...form, ...d, ...(d.criterios ? { criterios: d.criterios.length ? d.criterios : [''] } : {}) });
+    setLeido(r);
+    revisar(erroresDeCampo(el.errores));
+  };
+  const crearImportada = (d) => api.create(slug, {
+    titulo: d.titulo,
+    ...(d.historia ? { historia: d.historia } : {}),
+    ...(d.criterios?.length ? { criterios: d.criterios } : {}),
+    ...(d.prioridad ? { prioridad: d.prioridad } : {}),
+    ...((d.versionId || versionDefecto) ? { versionId: d.versionId || versionDefecto } : {}),
+  });
   const setCriterio = (i, v) => { limpiar('criterios'); setForm({ ...form, criterios: form.criterios.map((c, j) => (j === i ? v : c)) }); };
 
   const submit = async (e) => {
@@ -46,10 +68,27 @@ function HistoriaForm({ versiones, historia, onClose, onGuardada }) {
     if (res) onGuardada(res);
   };
 
+  if (vista) {
+    return (
+      <Modal title="Importar historias de usuario" icon="bi-journal-text" accent="#4facfe" size="modal-lg" onClose={onClose}>
+        <VistaPrevia tipo="historias" leido={vista} crear={crearImportada} onVolver={() => setVista(null)} onTerminado={onImportadas}>
+          <Field id="imp-version" label="Versión para las historias que no indican una" hint="Las que traen «Versión» en el archivo usan la suya.">
+            <select id="imp-version" className="form-select" value={versionDefecto} onChange={(e) => setVersionDefecto(e.target.value)}>
+              <option value="">Sin versión</option>
+              {versiones.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
+            </select>
+          </Field>
+        </VistaPrevia>
+      </Modal>
+    );
+  }
+
   return (
     <Modal title={historia ? `Editar ${historia.codigo}` : 'Nueva historia de usuario'} icon="bi-journal-text" accent="#4facfe" size="modal-lg" onClose={onClose}
       footer={<><button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button><button type="submit" form="f-hu" className="btn btn-primary" disabled={enviando}>Guardar y auditar</button></>}>
       <form id="f-hu" onSubmit={submit} noValidate className="row g-3">
+        {!historia && <div className="col-12"><CargarArchivo tipo="historias" onLeido={cargado} /></div>}
+        {leido && <div className="col-12"><AvisoArchivo leido={leido} onClose={() => setLeido(null)} /></div>}
         <div className="col-12"><Alert tipo="danger">{error}</Alert></div>
         <Field id="hu-titulo" label="Título" error={errores.titulo} className="col-12">
           <input id="hu-titulo" className={`form-control ${errores.titulo ? 'is-invalid' : ''}`} value={form.titulo} onChange={set('titulo')} autoFocus />
@@ -139,14 +178,40 @@ function AuditorPanel({ historia, onClose, onCambio, onEditar, puedeEditar, pued
 }
 
 export default function HistoriasTab({ versiones }) {
-  const { slug, puede } = useProyecto();
+  const { slug, puede, ruta } = useProyecto();
   const [version, setVersion] = useState('');
-  const { data, setData, cargando, error, recargar } = useCarga(() => api.list(slug, version || undefined), [slug, version]);
   const [form, setForm] = useState(null);     // null | 'nueva' | historia
+  const [params, setParams] = useSearchParams();
+  const hu = params.get('hu');
+  const { state, key } = useLocation();
+  const [pedidoVisto, setPedidoVisto] = useState(null);
+  if (state?.crear === 'historia' && key !== pedidoVisto && puede('historias:crear')) { setPedidoVisto(key); setForm('nueva'); }
+  const { data, setData, cargando, error, recargar } = useCarga(() => api.list(slug, version || undefined), [slug, version]);
   const [panel, setPanel] = useState(null);
   const { exito, confirmar } = useAvisos();
   const [errorAccion, setErrorAccion] = useState('');
   const vNombre = Object.fromEntries(versiones.map((v) => [v.id, v.nombre]));
+  const verHu = (h) => ({ label: `Ver ${h.codigo}`, to: ruta(`/proyecto?hu=${h.codigo}`) });
+
+  // Enlace directo a una historia (búsqueda Ctrl+K, avisos): abre su panel del auditor.
+  // Se busca entre todas (sin el filtro de versión), y luego se quita ?hu= de la dirección.
+  useEffect(() => {
+    if (!hu) return undefined;
+    let vigente = true;
+    api.list(slug).then((todas) => {
+      if (!vigente) return;
+      const h = todas.find((x) => x.codigo === hu);
+      if (h) setPanel(h); else setErrorAccion(`La historia ${hu} no existe en este proyecto.`);
+      setParams((p) => { p.delete('hu'); return p; }, { replace: true });
+    }).catch((err) => vigente && setErrorAccion(err.message));
+    return () => { vigente = false; };
+  }, [hu, slug, setParams]);
+
+  const crearEnLinea = async (titulo) => {
+    const h = await api.create(slug, { titulo, ...(version ? { versionId: version } : {}) });
+    await recargar();
+    exito(`${h.codigo} creada. Complétala para que el auditor no la marque.`, verHu(h));
+  };
 
   const reemplazar = (h) => setData((prev) => prev.map((x) => (x.id === h.id ? h : x)));
   const eliminar = async (h) => {
@@ -166,7 +231,15 @@ export default function HistoriasTab({ versiones }) {
       </div>
       <Alert tipo="danger" onClose={() => setErrorAccion('')}>{error || errorAccion}</Alert>
       <div className="qf-card overflow-hidden">
-        {cargando ? <Spinner /> : !data?.length ? (
+        {!cargando && (data?.length > 0 || version) && (
+          <FiltrosActivos resumen={`${data?.length || 0} historia(s)`} onLimpiar={() => setVersion('')}
+            activos={version ? [{ clave: 'v', texto: `Versión: ${vNombre[version] || '…'}`, quitar: () => setVersion('') }] : []} />
+        )}
+        {cargando ? <Spinner /> : !data?.length && version ? (
+          <EmptyState icon="bi-funnel" accent="#4facfe" title="Ninguna historia en esta versión">
+            <button type="button" className="btn btn-link p-0" onClick={() => setVersion('')}>Limpiar filtros</button>
+          </EmptyState>
+        ) : !data?.length ? (
           <EmptyState icon="bi-journal-text" accent="#4facfe" title="Sin historias de usuario">{puede('historias:crear') ? 'Crea la primera: el auditor la revisará al guardarla.' : 'Aún no hay historias en este proyecto.'}</EmptyState>
         ) : (
           <div className="table-responsive">
@@ -197,10 +270,12 @@ export default function HistoriasTab({ versiones }) {
             </table>
           </div>
         )}
+        {!cargando && puede('historias:crear') && <CrearEnLinea id="hu-en-linea" texto="Nueva historia" onCrear={crearEnLinea} />}
       </div>
       {form && (
         <HistoriaForm versiones={versiones} historia={form === 'nueva' ? null : form} onClose={() => setForm(null)}
-          onGuardada={(h) => { setForm(null); if (form === 'nueva') recargar(); else reemplazar(h); exito(`${h.codigo} guardada y auditada.`); setPanel(h); }} />
+          onImportadas={(n) => { setForm(null); recargar(); if (n) exito(importados('historias', n)); }}
+          onGuardada={(h) => { setForm(null); if (form === 'nueva') recargar(); else reemplazar(h); exito(`${h.codigo} guardada y auditada.`, verHu(h)); setPanel(h); }} />
       )}
       {panel && <AuditorPanel historia={panel} onClose={() => setPanel(null)} onCambio={(h, mensaje) => { reemplazar(h); setPanel(h); exito(mensaje); }} onEditar={() => { setForm(panel); setPanel(null); }}
         puedeEditar={puede('historias:editar')} puedeRevisar={puede('historias:revisar')} />}

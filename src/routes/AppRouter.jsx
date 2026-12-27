@@ -31,7 +31,9 @@ export default function AppRouter() {
             <Route index element={<DashboardPage />} />
             <Route path="proyecto" element={<ProyectoDetailPage />} />
             <Route path="casos" element={<CasosPage />} />
+            <Route path="casos/:codigo" element={<CasosPage />} />
             <Route path="defectos" element={<DefectosPage />} />
+            <Route path="defectos/:codigo" element={<DefectosPage />} />
             <Route path="validaciones" element={<ValidacionesPage />} />
             <Route path="trazabilidad" element={<TrazabilidadPage />} />
             <Route path="*" element={<NotFoundPage />} />
