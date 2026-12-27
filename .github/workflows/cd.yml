@@ -1,0 +1,197 @@
+# QAFlow 360 · Frontend — Despliegue continuo
+#
+# Lo llama ci.yml al final de cada push a develop o main, solo si build, imágenes y E2E pasaron.
+# También se corre a mano (Actions → CD → Run workflow) para volver a desplegar una etiqueta ya
+# publicada, por ejemplo para volver atrás.
+#
+#   1. publicar    construye la imagen de producción (Nginx, linux/amd64) y la sube a Amazon ECR como sha-<commit>
+#   2. staging     develop → servidor on-premise: el runner self-hosted corre desplegar.sh --web <etiqueta>
+#   3. produccion  main → AWS Amplify, con aprobación (environment "produccion"): build estático con la
+#                  URL de la API de producción, subido como despliegue manual de Amplify
+#
+# Sin secretos en este archivo: AWS se autentica con OIDC y la configuración son variables del repositorio.
+# Si falta la variable de un paso, ese paso se salta con un aviso. Guía: deploy/README.md del Backend.
+
+name: CD
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: Ambiente
+        type: choice
+        options: [staging, produccion]
+        required: true
+      tag:
+        description: Etiqueta ya publicada en ECR (solo staging, p. ej. sha-1a2b3c4). Vacía = publicar el commit de la rama elegida
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  id-token: write # OIDC con AWS
+
+concurrency:
+  group: cd-frontend-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  ECR_REPOSITORY: qaflow360-frontend
+
+jobs:
+  preparar:
+    name: Preparar
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ambiente: ${{ steps.v.outputs.ambiente }}
+      tag: ${{ steps.v.outputs.tag }}
+      publicar: ${{ steps.v.outputs.publicar }}
+    steps:
+      - id: v
+        env:
+          EVENTO: ${{ github.event_name }}
+          RAMA: ${{ github.ref_name }}
+          IN_AMBIENTE: ${{ inputs.ambiente }}
+          IN_TAG: ${{ inputs.tag }}
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENTO" == "workflow_dispatch" ]]; then
+            ambiente="$IN_AMBIENTE"
+          else
+            case "$RAMA" in develop) ambiente=staging ;; main) ambiente=produccion ;; *) ambiente=ninguno ;; esac
+          fi
+          if [[ "$ambiente" == "produccion" && "$RAMA" != "main" ]]; then
+            echo "::error::Producción solo se despliega desde main (rama actual: $RAMA)"; exit 1
+          fi
+          tag="${IN_TAG:-sha-${GITHUB_SHA::7}}"
+          [[ "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "::error::Etiqueta inválida: $tag"; exit 1; }
+          # La imagen solo la usa el servidor on-premise; producción (Amplify) publica el build estático.
+          publicar=false
+          [[ "$ambiente" == "staging" && -z "$IN_TAG" ]] && publicar=true
+          [[ -n "$AWS_ROLE_ARN" ]] || echo "::notice::CD sin configurar: falta la variable AWS_ROLE_ARN (deploy/README.md del Backend)."
+          { echo "ambiente=$ambiente"; echo "tag=$tag"; echo "publicar=$publicar"; } >> "$GITHUB_OUTPUT"
+          echo "Ambiente: $ambiente · etiqueta: $tag · publicar imagen: $publicar" >> "$GITHUB_STEP_SUMMARY"
+
+  publicar:
+    name: Publicar imagen en ECR
+    needs: preparar
+    if: needs.preparar.outputs.publicar == 'true' && vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Las etiquetas de ECR son inmutables: si este commit ya se publicó (p. ej. al volver a correr un
+      # despliegue fallido), se usa la imagen existente.
+      - id: existe
+        env:
+          TAG: ${{ needs.preparar.outputs.tag }}
+        run: |
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+            echo "existe=true" >> "$GITHUB_OUTPUT"; echo "La imagen $TAG ya está en ECR: no se reconstruye." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.existe.outputs.existe != 'true'
+
+      - name: Construir y subir (target production, linux/amd64)
+        if: steps.existe.outputs.existe != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: production
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          # Mismo origen que la API en el servidor: Nginx reenvía /api.
+          build-args: VITE_API_URL=/api/v1
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ needs.preparar.outputs.tag }}
+          cache-from: type=gha,scope=frontend-prod
+          cache-to: type=gha,scope=frontend-prod,mode=max
+
+      - run: echo "Publicada ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ needs.preparar.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+  staging:
+    name: Staging (servidor on-premise)
+    needs: [preparar, publicar]
+    if: >-
+      !cancelled() && needs.preparar.outputs.ambiente == 'staging' && vars.ONPREM_RUNNER == 'true' &&
+      (needs.publicar.result == 'success' || needs.preparar.outputs.publicar == 'false')
+    runs-on: [self-hosted, linux, qaflow-onprem]
+    environment:
+      name: staging
+      url: ${{ vars.ONPREM_URL }}
+    timeout-minutes: 20
+    env:
+      DESTINO: ${{ vars.ONPREM_DIR || '/opt/qaflow360' }}
+    steps:
+      # El kit de despliegue (compose y scripts) lo instala y actualiza el CD del Backend.
+      - name: Desplegar
+        run: |
+          set -euo pipefail
+          test -x "$DESTINO/desplegar.sh" || { echo "::error::No está el kit en $DESTINO (deploy/onprem/README.md del Backend)"; exit 1; }
+          "$DESTINO/desplegar.sh" --web "${{ needs.preparar.outputs.tag }}"
+
+  produccion:
+    name: Producción (AWS Amplify)
+    needs: preparar
+    if: needs.preparar.outputs.ambiente == 'produccion' && vars.AMPLIFY_APP_ID != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: produccion
+      url: ${{ vars.PROD_WEB_URL }}
+    timeout-minutes: 20
+    env:
+      APP: ${{ vars.AMPLIFY_APP_ID }}
+      RAMA_AMPLIFY: ${{ vars.AMPLIFY_BRANCH || 'main' }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Build de producción
+        env:
+          # URL pública de la API en AWS (API Gateway). Queda embebida en el build: no es un secreto.
+          VITE_API_URL: ${{ vars.PROD_API_URL }}/api/v1
+        run: |
+          set -euo pipefail
+          [[ "$VITE_API_URL" == https://* ]] || { echo "::error::PROD_API_URL debe empezar por https://"; exit 1; }
+          npm ci --no-fund --no-audit
+          npm run build
+          (cd dist && zip -qr ../sitio.zip .)
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN || vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      # La app de Amplify es de despliegue manual (sin conexión a Git): se le sube este mismo build.
+      - name: Publicar en Amplify
+        run: |
+          set -euo pipefail
+          read -r job url < <(aws amplify create-deployment --app-id "$APP" --branch-name "$RAMA_AMPLIFY" \
+            --query '[jobId,zipUploadUrl]' --output text)
+          curl -fsS -X PUT -H "Content-Type: application/zip" --upload-file sitio.zip "$url"
+          aws amplify start-deployment --app-id "$APP" --branch-name "$RAMA_AMPLIFY" --job-id "$job" >/dev/null
+          for _ in $(seq 1 60); do
+            estado="$(aws amplify get-job --app-id "$APP" --branch-name "$RAMA_AMPLIFY" --job-id "$job" --query job.summary.status --output text)"
+            echo "Amplify: $estado"
+            case "$estado" in SUCCEED) exit 0 ;; FAILED|CANCELLED) exit 1 ;; esac
+            sleep 10
+          done
+          echo "::error::Amplify no terminó a tiempo"; exit 1

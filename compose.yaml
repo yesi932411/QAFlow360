@@ -17,6 +17,7 @@ services:
     image: qaflow360-frontend:dev
     build:
       context: .
+      target: development
     env_file:
       - path: .env
         required: false

@@ -1,7 +1,7 @@
 # QAFlow 360 · Pruebas E2E (Playwright) — entorno aislado y desechable
 #
-# Levanta su propia base de datos en memoria, un S3 local (S3Mock), la API del repo Backend y este frontend, y corre las
-# pruebas en el navegador. No publica puertos ni toca los datos de desarrollo (tablas qaflow-e2e-).
+# Levanta su propio PostgreSQL (en memoria, tmpfs), un S3 local (S3Mock), la API del repo Backend y este frontend, y
+# corre las pruebas en el navegador. No publica puertos ni toca los datos de desarrollo.
 #
 #   docker compose -f e2e/compose.yaml run --rm --build e2e     corre todas las pruebas
 #   docker compose -f e2e/compose.yaml run --rm e2e npx playwright test m03   solo un módulo
@@ -15,11 +15,11 @@ name: qaflow360-e2e
 x-api-env: &api-env
   NODE_ENV: development
   PORT: "8000"
+  # La API entra con qaflow_core, sin privilegios de dueño: el RLS le aplica (ADR-009 del Backend).
+  DATABASE_URL: postgres://qaflow_core:core_e2e@db:5432/qaflow
   AWS_REGION: us-east-1
-  DYNAMODB_ENDPOINT: http://db:8000
   AWS_ACCESS_KEY_ID: local
   AWS_SECRET_ACCESS_KEY: local
-  TABLE_PREFIX: qaflow-e2e-
   # Imágenes de evidencias y defectos: S3Mock sin volumen (se borra al apagar).
   S3_ENDPOINT: http://s3:9090
   S3_BUCKET: qaflow-e2e-imagenes
@@ -39,10 +39,16 @@ x-api-image: &api-image
 
 services:
   db:
-    image: amazon/dynamodb-local:latest
-    command: ["-jar", "DynamoDBLocal.jar", "-inMemory", "-sharedDb"]
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: qaflow
+    # Datos en memoria: se borran al apagar.
+    tmpfs:
+      - /var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "curl -s -o /dev/null http://localhost:8000 || exit 1"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d qaflow"]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -58,7 +64,10 @@ services:
   migrations:
     <<: *api-image
     command: ["npm", "run", "db:migrate"]
-    environment: *api-env
+    environment:
+      <<: *api-env
+      # Solo las migraciones usan el superusuario: crean la base, el esquema y el usuario de la API.
+      DATABASE_ADMIN_URL: postgres://postgres:postgres@db:5432/postgres
     depends_on:
       db:
         condition: service_healthy
@@ -86,6 +95,7 @@ services:
     image: qaflow360-frontend:e2e
     build:
       context: ..
+      target: development
     environment:
       VITE_API_URL: /api/v1
       VITE_PROXY_TARGET: http://api:8000

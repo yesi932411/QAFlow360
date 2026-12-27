@@ -1,10 +1,9 @@
 # QAFlow 360 · Plan y resultados de pruebas E2E
 
 Pruebas de extremo a extremo con **Playwright 1.66** (Chromium) sobre el stack completo: front (Vite),
-API (Express), DynamoDB Local en memoria y S3Mock (imágenes), todo en contenedores. Cada escenario crea su propio proyecto
-y sus cuentas (correos `*@e2e.qaflow360.test`), así que los casos son independientes y corren en
-paralelo. Las tablas usan el prefijo `qaflow-e2e-` y se borran al apagar el stack: **no se toca la base
-de desarrollo**.
+API (Express), PostgreSQL en memoria (tmpfs) y S3Mock (imágenes), todo en contenedores. Cada escenario crea su
+propio proyecto y sus cuentas (correos `*@e2e.qaflow360.test`), así que los casos son independientes y corren
+en paralelo. La base vive en memoria y se borra al apagar el stack: **no se toca la base de desarrollo**.
 
 Los identificadores entre paréntesis remiten a los requisitos de la propuesta
 ([Backend/docs/propuesta/QAFlow_360_Propuesta.pdf](../../Backend/docs/propuesta/QAFlow_360_Propuesta.pdf)):
@@ -19,8 +18,11 @@ CLOUD01 (despliegue en AWS) queda fuera de este plan hasta que exista el ambient
 | Con el flujo completo FLU-01 (21-dic-2026) | 79 | 79 | 0 | 1,9 min |
 | Con RBAC M07 (dos corridas seguidas, 21-dic-2026) | 88 | 88 | 0 | 2,1 min c/u |
 | Con las mejoras M08 (dos corridas seguidas, 21-dic-2026) | 95 | 95 | 0 | 2,6 min c/u |
+| Con la importación desde documentos M09 (22-dic-2026) | 101 | 101 | 0 | 2,7 min |
+| Con el rediseño de la interfaz M10 (23-dic-2026) | 112 | 112 | 0 | 3,0 min |
+| Backend sobre PostgreSQL con RLS (27-dic-2026) | 112 | 112 | 0 | 3,0 min |
 
-Además: 101/101 pruebas de integración del backend (Jest + Supertest) y lint sin errores en ambos repos.
+Además: 111/111 pruebas de integración del backend (Jest + Supertest) y lint sin errores en ambos repos.
 
 ## Cómo se ejecuta
 
@@ -99,11 +101,11 @@ artefacto.
 | M04-02 | Un defecto sin título no se registra | ✅ |
 | M04-03 | Flujo abierto → en progreso → resuelto queda en el historial | ✅ |
 | M04-04 | "Solo comentar" agrega una nota sin cambiar el estado | ✅ |
-| M04-05 | Cambiar la severidad y la prioridad de un defecto | ✅ |
+| M04-05 | Cambiar la severidad y la prioridad de un defecto (se guardan al elegirlas, con aviso) | ✅ |
 | M04-06 | La reprueba aprobada cierra sola el defecto resuelto | ✅ |
 | M04-07 | Solo se ofrecen las transiciones permitidas (cerrado → solo reabrir) | ✅ |
 | M04-08 | Filtrar defectos por estado y severidad | ✅ |
-| M04-09 | El enlace con `?id=` abre el detalle del defecto (desde la matriz) | ✅ |
+| M04-09 | El enlace de la matriz abre el defecto en su dirección `/defectos/DEF-n`, en un panel lateral, con la ruta de navegación | ✅ |
 | M04-10 | El detalle muestra el caso, la ejecución y quién lo reportó | ✅ |
 
 ### M05 · Validación de Excel (RF06, AUT02)
@@ -195,6 +197,51 @@ Las pruebas de integración del backend cubren además lo siguiente:
 - la reprueba solo se permite sobre un defecto resuelto (409);
 - `pendienteReprueba` en cada estado del defecto.
 
+### M09 · Importar desde un documento (historias, casos y ejecuciones)
+
+Los formularios "Nueva historia", "Nuevo caso" y "Registrar ejecución" aceptan un archivo .md, .txt,
+.pdf, .xlsx o .csv con plantilla fija. Con un solo elemento, se llenan los campos; con varios, se
+abre una vista previa para elegir cuáles importar. Las pruebas usan las plantillas reales que la app
+ofrece para descargar.
+
+| ID | Caso | Resultado |
+| --- | --- | --- |
+| M09-01 | Varias historias desde la plantilla Markdown. La vista previa muestra prioridad, versión y criterios; la versión elegida se aplica a las que no traen una; se guardan las dos con su versión y sus criterios | ✅ |
+| M09-02 | Una historia desde .txt llena el formulario. Una prioridad inválida del archivo queda marcada en el campo; al corregirla se guarda y se audita | ✅ |
+| M09-03 | Casos desde la plantilla Excel en la HU elegida en el formulario. El que repite el título de un caso existente aparece como "Posible duplicado de CP-1" y sin marcar; se importa el otro con sus 4 pasos (uno con datos) | ✅ |
+| M09-04 | Una ejecución desde un archivo llena resultado, versión, fecha, observaciones y evidencia. Se ignoran los títulos y los comentarios (`>`); se guarda con la fecha del archivo | ✅ |
+| M09-05 | Un formato no aceptado, un archivo con dos ejecuciones y uno sin elementos muestran su mensaje y no llenan el formulario | ✅ |
+| M09-06 | Las seis plantillas (.md y .xlsx de historias, casos y ejecución) se descargan desde el formulario | ✅ |
+
+Las pruebas de integración del backend cubren además lo siguiente:
+- la lectura de un PDF real, de un CSV con `;`, comillas y saltos de línea, y de líneas partidas;
+- los errores por campo con las mismas reglas de la API (prioridad, versión, resultado, fecha inválida o futura);
+- los duplicados dentro del mismo archivo y los avisos por líneas o columnas que no se entendieron;
+- un PDF dañado, un binario con extensión .txt, más de 50 elementos y el permiso (403 a un no miembro);
+- que leer un archivo no guarda nada.
+
+### M10 · Interfaz (inspirada en Jira y ClickUp)
+
+Panel lateral con dirección propia, filtros visibles, tablero Kanban de defectos, búsqueda Ctrl+K,
+creación en línea, menú colapsable, avisos con enlace y "Requiere tu atención" en el Dashboard.
+
+| ID | Caso | Resultado |
+| --- | --- | --- |
+| M10-01 | El caso abre en un panel lateral con su dirección `/casos/CP-n` y "Copiar enlace"; al recargar sigue abierto; Esc vuelve a `/casos` | ✅ |
+| M10-02 | Los filtros activos se ven como chips; se quitan uno a uno o con "Limpiar filtros"; sin resultados se ofrece limpiarlos | ✅ |
+| M10-03 | Tablero: al arrastrar un defecto, las columnas no permitidas se apagan; al soltar se pide un comentario opcional; el aviso trae "Ver DEF-n" y el comentario queda en el historial | ✅ |
+| M10-04 | Tablero sin mouse: "Mover a…" ofrece solo los estados permitidos; cerrar un resuelto ofrece "Registrar reprueba" o "Cerrar sin reprueba"; rechazar muestra la advertencia | ✅ |
+| M10-05 | En móvil (375 px) el tablero se desplaza dentro de su caja y la página no se desborda | ✅ |
+| M10-06 | Ctrl+K busca (sin tildes) defectos, casos e historias del proyecto y abre cada uno en su dirección | ✅ |
+| M10-07 | Ctrl+K "Nueva historia de usuario" abre el formulario; Esc cierra la búsqueda | ✅ |
+| M10-08 | "+ Nueva historia" en línea la crea con el título y la versión del filtro; valida el largo; el aviso abre la historia | ✅ |
+| M10-09 | "+ Nuevo caso" en línea abre el formulario con el título y la historia del filtro | ✅ |
+| M10-10 | El menú lateral se colapsa a íconos (con nombre accesible) y lo recuerda al recargar | ✅ |
+| M10-11 | El Dashboard muestra "Requiere tu atención" (defectos críticos, historias sin casos…) con enlace a cada pendiente | ✅ |
+
+También cambiaron M03-10 (al guardar, el caso queda abierto en su dirección) y RBAC-03 (el enlace
+antiguo `?id=` redirige a `/defectos/DEF-n`; el QA no ve los selects de severidad y prioridad).
+
 ### FLU · Flujo completo de una historia de usuario (RF03–RF05, RF07, RF08, AUT01, AUT03, AUT04)
 
 Una sola HU recorrida de punta a punta por la interfaz, con los roles reales (líder del proyecto y QA). La
@@ -227,14 +274,16 @@ los casos de una HU en una celda que abarca varias filas.
 
 ### UI02 · Diseño adaptable
 
-Recorre todas las pantallas en escritorio (1440×900), tableta (820×1180) y móvil (390×844) y verifica
-que ninguna se desborde horizontalmente. Las capturas quedan como artefacto de CI.
+Recorre todas las pantallas en escritorio (1440×900), tableta (768×1024) y móvil (375×812), con un
+proyecto de nombre largo, y verifica en cada una dos cosas: que ninguna se desborde horizontalmente y
+que ningún select deje su texto debajo de la flecha (lo que no cabe termina en "…"). Las capturas
+quedan como artefacto de CI.
 
 | ID | Caso | Resultado |
 | --- | --- | --- |
-| UI02-escritorio | Ninguna pantalla se desborda a 1440×900 | ✅ |
-| UI02-tableta | Ninguna pantalla se desborda a 820×1180 | ✅ |
-| UI02-móvil | Ninguna pantalla se desborda a 390×844 | ✅ |
+| UI02-escritorio | Ninguna pantalla se desborda a 1440×900 y los selects se leen completos o con "…" | ✅ |
+| UI02-tableta | Ninguna pantalla se desborda a 768×1024 y los selects se leen completos o con "…" | ✅ |
+| UI02-móvil | Ninguna pantalla se desborda a 375×812 y los selects se leen completos o con "…" | ✅ |
 
 ## Bugs encontrados y corregidos
 
@@ -246,6 +295,7 @@ que ninguna se desborde horizontalmente. Las capturas quedan como artefacto de C
 | B4 | No se podía quitar la prioridad de una HU ni la fecha objetivo de una versión: el campo vacío no se enviaba | M02-13 | El front envía `null` al vaciar el campo; la API acepta `null` y elimina el atributo |
 | B5 | "El cierre automático no cierra el defecto" | Prueba manual (proyecto-2) | No era un error del cierre: el defecto estaba resuelto, pero nadie había registrado la reprueba (el caso solo tenía la ejecución fallida) y nada en la pantalla lo indicaba. Ahora el defecto resuelto tiene el botón "Registrar reprueba" y el caso muestra "Pendiente de reprueba" (M08-03, M08-04) |
 | B6 | Al resolver el defecto, el caso seguía viéndose solo como "Fallido" | Prueba manual | El caso muestra "Pendiente de reprueba" junto a la ejecución fallida, que se conserva como historial (RF04) |
+| B7 | La flecha de los selects tapaba el final del texto (en la barra se veía "proyecto-2" con el "2" tachado). Pasaba en todos los selects con texto largo | Prueba manual | La regla global de formularios quitaba a `.form-select` el espacio de la flecha; se devolvió (2,5 rem) y lo que no cabe termina en "…". En móvil, el selector de proyecto usa el lugar del título del módulo (repetido en el h1). UI02 ahora lo verifica en todos los selects y se comprobó que falla con el CSS anterior |
 
 ## Mejoras hechas
 
@@ -257,6 +307,8 @@ que ninguna se desborde horizontalmente. Las capturas quedan como artefacto de C
 | M4 | RBAC: roles configurables por proyecto con permisos sincronizados desde los endpoints (antes, solo admin del proyecto y QA fijos) |
 | M5 | Capturas pegadas (Ctrl+V), arrastradas o adjuntas en la ejecución, en las evidencias, en el defecto y en la reprueba, guardadas en S3 (S3Mock en local) |
 | M6 | Mensajes de éxito en todas las acciones; validación por campo en el navegador con los mismos límites que la API; confirmación propia (no la del navegador) antes de eliminar, quitar miembros, desactivar cuentas o cerrar o rechazar defectos |
+| M7 | Importar historias, casos y ejecuciones desde un documento (.md, .txt, .pdf, .xlsx, .csv) con plantilla fija, desde los mismos formularios de creación, con vista previa, errores por campo y aviso de duplicados |
+| M8 | Rediseño de la interfaz tomando ideas de Jira y ClickUp: panel lateral de detalle con dirección propia (`/casos/CP-n`, `/defectos/DEF-n`), ruta de navegación, chips de filtros, tarjetas y tablas más compactas, menú colapsable, avisos con enlace, tablero Kanban de defectos (arrastrar o "Mover a…", con comentario opcional), severidad y prioridad editables con un clic, búsqueda Ctrl+K, creación en línea y "Requiere tu atención" en el Dashboard |
 
 ## Mejoras propuestas (no implementadas)
 

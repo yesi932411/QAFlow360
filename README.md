@@ -17,7 +17,7 @@ La API y la documentación del proyecto viven en el repositorio del backend (`QA
 | Estilos | Bootstrap 5 (responsive: escritorio, tableta y móvil) |
 | Gráficas | Chart.js + react-chartjs-2 |
 | Rutas | React Router 7 |
-| Hosting | AWS Amplify Hosting |
+| Hosting | AWS Amplify Hosting (producción) · Nginx en Docker (servidor on-premise de staging) |
 
 ## Estructura
 
@@ -108,13 +108,14 @@ docker compose exec web npm run lint:fix    # corregir lo automático
 | --- | --- |
 | Lint y auditoría | `npm run lint` y `npm audit --omit=dev --audit-level=high` |
 | Build de producción | `npm run build` y guarda `dist/` como artefacto (7 días) |
-| Imagen de desarrollo | construye el Dockerfile para validarlo |
-| Pruebas E2E (Playwright) | levanta front + API + DynamoDB en memoria + S3Mock, corre los 95 casos y guarda el reporte como artefacto (14 días) |
+| Imágenes Docker | construye la imagen de desarrollo y la de producción (Nginx), y prueba la de producción: SPA, cabeceras de seguridad y 503 sin API |
+| Pruebas E2E (Playwright) | levanta front + API + PostgreSQL en memoria + S3Mock, corre los 112 casos y guarda el reporte como artefacto (14 días) |
+| Despliegue (CD) | solo en push a `develop` o `main`: llama a [cd.yml](.github/workflows/cd.yml) |
 
 ## Pruebas E2E (Playwright)
 
-La carpeta [e2e/](e2e/) tiene la suite de extremo a extremo: 95 casos (seguridad, proyectos e
-HU, casos y ejecuciones, defectos, Excel, trazabilidad y Quality Gate, multi-proyecto, roles y permisos (RBAC), imágenes, reprueba y mensajes, diseño adaptable y un flujo completo de una HU),
+La carpeta [e2e/](e2e/) tiene la suite de extremo a extremo: 112 casos (seguridad, proyectos e
+HU, casos y ejecuciones, defectos, Excel, trazabilidad y Quality Gate, multi-proyecto, roles y permisos (RBAC), imágenes, reprueba y mensajes, importación desde documentos, interfaz (panel, tablero Kanban, Ctrl+K), diseño adaptable y un flujo completo de una HU),
 mapeados a los requisitos de la propuesta. El plan, los resultados, los bugs corregidos y las mejoras
 propuestas están en [e2e/PLAN-DE-PRUEBAS.md](e2e/PLAN-DE-PRUEBAS.md).
 
@@ -130,4 +131,20 @@ docker compose -f e2e/compose.yaml down -v                          # apagar y b
 
 ## Despliegue
 
-Amplify Hosting conectado a este repositorio: comando `npm run build`, salida `dist/`, y `VITE_API_URL` configurada en las variables del entorno de Amplify.
+El [Dockerfile](Dockerfile) tiene tres etapas: `development` (Vite, para local y E2E), `build` y
+`production`. Esta última es Nginx sin privilegios (puerto 8080) y sirve el build con:
+
+- las rutas de la SPA;
+- caché larga en `/assets`;
+- las cabeceras de seguridad (CSP estricta, sin orígenes externos);
+- el reenvío de `/api` a `API_UPSTREAM`.
+
+La configuración está en [nginx/](nginx/).
+
+| Rama | Ambiente | Cómo lo publica [cd.yml](.github/workflows/cd.yml) |
+| --- | --- | --- |
+| `develop` | staging (servidor on-premise) | Imagen `production` `linux/amd64` en Amazon ECR (`sha-<commit>`); el runner del servidor corre `desplegar.sh --web <etiqueta>` |
+| `main` | produccion (AWS) | Build estático con `VITE_API_URL=<PROD_API_URL>/api/v1`, subido a una app de Amplify de despliegue manual, con aprobación |
+
+El stack del servidor, los scripts y qué configurar en AWS y en GitHub están en el repo del Backend:
+`deploy/README.md` y `deploy/onprem/README.md`.
