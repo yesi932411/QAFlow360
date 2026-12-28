@@ -5,7 +5,8 @@
 # publicada, por ejemplo para volver atrás.
 #
 #   1. publicar    construye la imagen de producción (Nginx, linux/amd64) y la sube a Amazon ECR como sha-<commit>
-#   2. staging     develop → servidor on-premise: el runner self-hosted corre desplegar.sh --web <etiqueta>
+#   2. staging     develop → servidor on-premise: el resumen de "publicar" trae los comandos para desplegar
+#                  por SSH desde la red interna. Opcional: un runner self-hosted lo hace solo (ONPREM_RUNNER)
 #   3. produccion  main → AWS Amplify, con aprobación (environment "produccion"): build estático con la
 #                  URL de la API de producción, subido como despliegue manual de Amplify
 #
@@ -37,7 +38,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  ECR_REPOSITORY: qaflow360-frontend
+  # Un solo repositorio de ECR para las dos imágenes; el prefijo de la etiqueta dice cuál es
+  # (backend-sha-xxx, frontend-sha-xxx). Las etiquetas que se le pasan a desplegar.sh no lo llevan.
+  ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY || 'qaflow' }}
+  PREFIJO: frontend
 
 jobs:
   preparar:
@@ -67,7 +71,7 @@ jobs:
             echo "::error::Producción solo se despliega desde main (rama actual: $RAMA)"; exit 1
           fi
           tag="${IN_TAG:-sha-${GITHUB_SHA::7}}"
-          [[ "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "::error::Etiqueta inválida: $tag"; exit 1; }
+          [[ "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$ ]] || { echo "::error::Etiqueta inválida: $tag"; exit 1; }
           # La imagen solo la usa el servidor on-premise; producción (Amplify) publica el build estático.
           publicar=false
           [[ "$ambiente" == "staging" && -z "$IN_TAG" ]] && publicar=true
@@ -98,7 +102,7 @@ jobs:
         env:
           TAG: ${{ needs.preparar.outputs.tag }}
         run: |
-          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$PREFIJO-$TAG" >/dev/null 2>&1; then
             echo "existe=true" >> "$GITHUB_OUTPUT"; echo "La imagen $TAG ya está en ECR: no se reconstruye." >> "$GITHUB_STEP_SUMMARY"
           fi
 
@@ -117,11 +121,33 @@ jobs:
           sbom: false
           # Mismo origen que la API en el servidor: Nginx reenvía /api.
           build-args: VITE_API_URL=/api/v1
-          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ needs.preparar.outputs.tag }}
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:frontend-${{ needs.preparar.outputs.tag }}
           cache-from: type=gha,scope=frontend-prod
           cache-to: type=gha,scope=frontend-prod,mode=max
 
-      - run: echo "Publicada ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ needs.preparar.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+      - run: echo "Publicada ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:frontend-${{ needs.preparar.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
+
+      # Despliegue manual desde la Kali (el servidor solo tiene red interna: GitHub no le llega por SSH).
+      - name: Comandos para desplegar en el servidor
+        if: needs.preparar.outputs.ambiente == 'staging'
+        env:
+          TAG: ${{ needs.preparar.outputs.tag }}
+          SSH_DESTINO: ${{ vars.ONPREM_SSH || '<usuario>@<servidor>' }}
+          DESTINO: ${{ vars.ONPREM_DIR || '/opt/qaflow360' }}
+        run: |
+          {
+            echo "### Desplegar en el servidor on-premise"
+            echo
+            echo "Desde la Kali (misma red que el servidor):"
+            echo
+            echo '```bash'
+            echo "ssh $SSH_DESTINO"
+            echo "cd $DESTINO"
+            echo "./desplegar.sh --web $TAG"
+            echo '```'
+            echo
+            echo "El servidor descarga la imagen de ECR. Para volver atrás: ./desplegar.sh --web <etiqueta anterior> (./desplegar.sh --estado muestra el historial)."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   staging:
     name: Staging (servidor on-premise)
