@@ -57,15 +57,16 @@ export default function LoginPage() {
 
   return (
     <div className="qf-auth row g-0">
-      <section className="qf-auth-hero col-lg-6 d-none d-lg-flex">
+      {/* En escritorio es la mitad izquierda; en celular y tablet se vuelve una banda compacta arriba del formulario. */}
+      <section className="qf-auth-hero col-12 col-lg-6">
         <div className="d-flex align-items-center gap-3 position-relative" style={{ zIndex: 1 }}>
           <span className="qf-brand-mark" style={{ background: 'rgba(255,255,255,.2)', boxShadow: 'none' }}>QA</span>
           <span className="fw-bold fs-5">QAFlow 360</span>
         </div>
         <div className="position-relative" style={{ zIndex: 1, maxWidth: 460 }}>
-          <h1 className="display-5 fw-bold mb-3">La calidad no solo se prueba, se anticipa.</h1>
-          <p className="fs-5 opacity-75 mb-5">Gestiona historias, casos, ejecuciones y defectos en un solo flujo verificable.</p>
-          <div className="d-grid gap-4">
+          <h1 className="qf-auth-title fw-bold mb-2 mb-lg-3">La calidad no solo se prueba, se anticipa.</h1>
+          <p className="qf-auth-lead opacity-75 mb-0 mb-lg-5">Gestiona historias, casos, ejecuciones y defectos en un solo flujo verificable.</p>
+          <div className="qf-auth-features d-none d-md-grid">
             {FEATURES.map((f) => (
               <div className="qf-auth-feature" key={f.title}>
                 <i aria-hidden="true" className={`bi ${f.icon}`} />
@@ -77,15 +78,11 @@ export default function LoginPage() {
             ))}
           </div>
         </div>
-        <div className="small opacity-50 position-relative" style={{ zIndex: 1 }}>Intelligent Quality &amp; Governance</div>
+        <div className="small opacity-50 position-relative d-none d-lg-block" style={{ zIndex: 1 }}>Intelligent Quality &amp; Governance</div>
       </section>
 
-      <section className="col-12 col-lg-6 d-flex align-items-center justify-content-center p-4 bg-white">
+      <section className="qf-auth-panel col-12 col-lg-6 d-flex justify-content-center p-4 bg-white">
         <div className="qf-auth-form qf-fade">
-          <div className="d-flex d-lg-none align-items-center gap-2 mb-4">
-            <span className="qf-brand-mark">QA</span>
-            <span className="fw-bold fs-5">QAFlow 360</span>
-          </div>
           <h2 className="h3 mb-1">Bienvenido de nuevo 👋</h2>
           <p className="text-body-secondary mb-4">Ingresa con tu cuenta para continuar.</p>
           <form onSubmit={onSubmit} noValidate>
