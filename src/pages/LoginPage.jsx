@@ -78,17 +78,16 @@ export default function LoginPage() {
             ))}
           </div>
         </div>
+        {/* Solo en celular vertical: las funciones en una fila compacta al final de la banda. */}
+        <div className="qf-auth-strip" role="list" aria-label="Funciones principales">
+          {FEATURES.map((f) => (
+            <div className="qf-auth-strip-item" role="listitem" key={f.title}>
+              <i aria-hidden="true" className={`bi ${f.icon}`} />
+              <span>{f.title}</span>
+            </div>
+          ))}
+        </div>
         <div className="small opacity-50 position-relative d-none d-lg-block" style={{ zIndex: 1 }}>Intelligent Quality &amp; Governance</div>
-      </section>
-
-      {/* Solo en celular vertical: las funciones en una fila compacta entre la banda y el formulario. */}
-      <section className="qf-auth-strip col-12" aria-label="Funciones principales">
-        {FEATURES.map((f) => (
-          <div className="qf-auth-strip-item" key={f.title}>
-            <i aria-hidden="true" className={`bi ${f.icon}`} />
-            <span>{f.title}</span>
-          </div>
-        ))}
       </section>
 
       <section className="qf-auth-panel col-12 col-lg-6 d-flex justify-content-center p-4 bg-white">
